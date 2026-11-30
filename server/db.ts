@@ -1,13 +1,44 @@
 import 'dotenv/config';
 import initSqlJs from 'sql.js';
 import { randomUUID } from 'node:crypto';
-import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const databasePath = resolve(process.env.DATABASE_PATH || 'data/codecstudio.sqlite');
 let database;
 let transactionDepth = 0;
+let SQL;
+let diskSignature = '';
+
+// The database lives in memory and is written to disk after each change. Another
+// process (an admin script, a second server) may also write the file, so before
+// each operation we reload it when the file on disk is newer than our copy.
+// Writes use an atomic rename, so every save gives the file a new inode.
+function readDiskSignature() {
+  try {
+    const stats = statSync(databasePath);
+    return `${stats.ino}:${stats.mtimeMs}:${stats.size}`;
+  } catch {
+    return '';
+  }
+}
+
+function openDatabase(bytes) {
+  database = bytes ? new SQL.Database(bytes) : new SQL.Database();
+  database.run('PRAGMA foreign_keys = ON');
+  database.run('PRAGMA journal_mode = MEMORY');
+}
+
+function syncFromDisk() {
+  if (!database || transactionDepth || !SQL) return;
+  const signature = readDiskSignature();
+  if (!signature || signature === diskSignature) return;
+  const previous = database;
+  openDatabase(readFileSync(databasePath));
+  previous.close();
+  diskSignature = signature;
+}
 
 const now = () => new Date().toISOString();
 
@@ -36,9 +67,11 @@ function persist() {
     closeSync(file);
   }
   renameSync(temporaryPath, databasePath);
+  diskSignature = readDiskSignature();
 }
 
 export function all(sql, params = []) {
+  syncFromDisk();
   const statement = database.prepare(sql);
   const rows = [];
   try {
@@ -55,6 +88,7 @@ export function one(sql, params = []) {
 }
 
 export function run(sql, params = []) {
+  syncFromDisk();
   database.run(sql, params);
   const result = { changes: database.getRowsModified() };
   if (!transactionDepth) persist();
@@ -62,6 +96,7 @@ export function run(sql, params = []) {
 }
 
 export function transaction(callback) {
+  syncFromDisk();
   database.run('BEGIN IMMEDIATE');
   transactionDepth += 1;
   try {
@@ -122,8 +157,8 @@ function seedDefaults() {
     ],
   });
   saveSetting('seo', {
-    title: 'codecSTUDIO — Web Design, Development & WordPress',
-    description: 'Thoughtful websites designed around your brand and built for the real world.',
+    title: 'Web Designer & WordPress Developer — codecSTUDIO',
+    description: 'Web design, WordPress development and frontend engineering for businesses, startups and brands. Fast, responsive websites built to earn trust and enquiries.',
     canonicalUrl: '',
     socialImage: '',
   });
@@ -487,13 +522,26 @@ function refreshStarterFaqQuestions() {
   });
 }
 
+// Moves the original starter title and description to the current defaults.
+// A title or description edited in the admin is left exactly as it is.
+function refreshStarterSeo() {
+  const row = one('SELECT value_json FROM site_settings WHERE key = ?', ['seo']);
+  if (!row) return;
+  let seo;
+  try { seo = JSON.parse(row.value_json); } catch { return; }
+  const next = { ...seo };
+  if (seo.title === 'codecSTUDIO — Web Design, Development & WordPress') next.title = 'Web Designer & WordPress Developer — codecSTUDIO';
+  if (seo.description === 'Thoughtful websites designed around your brand and built for the real world.') next.description = 'Web design, WordPress development and frontend engineering for businesses, startups and brands. Fast, responsive websites built to earn trust and enquiries.';
+  if (next.title === seo.title && next.description === seo.description) return;
+  run('UPDATE site_settings SET value_json = ? WHERE key = ?', [JSON.stringify(next), 'seo']);
+}
+
 export async function initializeDatabase() {
   mkdirSync(dirname(databasePath), { recursive: true, mode: 0o700 });
-  const SQL = await initSqlJs({ locateFile: (file) => fileURLToPath(new URL(`../node_modules/sql.js/dist/${file}`, import.meta.url)) });
+  SQL = await initSqlJs({ locateFile: (file) => fileURLToPath(new URL(`../node_modules/sql.js/dist/${file}`, import.meta.url)) });
   const savedBytes = existsSync(databasePath) ? readFileSync(databasePath) : undefined;
-  database = savedBytes ? new SQL.Database(savedBytes) : new SQL.Database();
-  database.run('PRAGMA foreign_keys = ON');
-  database.run('PRAGMA journal_mode = MEMORY');
+  openDatabase(savedBytes);
+  diskSignature = readDiskSignature();
   database.run('CREATE TABLE IF NOT EXISTS schema_migrations (version TEXT PRIMARY KEY, applied_at TEXT NOT NULL)');
 
   const { readdirSync, readFileSync: readText } = await import('node:fs');
@@ -510,6 +558,7 @@ export async function initializeDatabase() {
   seedDemoProjects();
   refreshStarterProfileOwner();
   refreshStarterHomepageCopy();
+  refreshStarterSeo();
   refreshStarterServiceCopy();
   refreshStarterFaqs();
   refreshStarterFaqQuestions();
@@ -518,7 +567,8 @@ export async function initializeDatabase() {
 }
 
 export function closeDatabase() {
-  persist();
+  // Every change is already saved as it happens; saving again here could
+  // overwrite newer data written by another process.
   database?.close();
   database = undefined;
 }

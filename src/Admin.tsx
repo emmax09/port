@@ -2,13 +2,15 @@ import { useEffect, useMemo, useState } from 'react';
 import { adminRequest, prettyDate } from './api.ts';
 import VisualContentBuilder from './VisualContentBuilder.tsx';
 import { AdminActionButton, AdminLoadingState, AdminSpinner } from './AdminUI.tsx';
+import { AccountPanel, ActivityLogPage, AdminAvatar, AssistantLab, SecurityPanel } from './AdminSecurity.tsx';
+import '../admin-theme.css';
 
 const sections = [
   ['overview', 'Overview'], ['projects', 'Projects'], ['posts', 'Blog'], ['comments', 'Comments'], ['services', 'Services'],
   ['testimonials', 'Testimonials'], ['inquiries', 'Inquiries'], ['chat', 'Live chat'], ['payments', 'Payments'],
   ['assistant', 'Assistant FAQs'], ['settings', 'Site settings'], ['activity', 'Activity log'],
 ];
-const sectionGroups = [
+const sectionGroups: [string, string[]][] = [
   ['OVERVIEW', ['overview']],
   ['CONTENT', ['projects', 'posts', 'services', 'testimonials']],
   ['INBOX', ['comments', 'inquiries', 'chat']],
@@ -27,6 +29,8 @@ const sectionIcons = {
   assistant: <><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6 7 7M17 17l1.4 1.4M18.4 5.6 17 7M7 17l-1.4 1.4" /><circle cx="12" cy="12" r="5" /><path d="M10 12h4M12 10v4" /></>,
   settings: <><path d="M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7Z" /><path d="m19.4 15 .1.1a1.8 1.8 0 0 1-2.5 2.5l-.1-.1a1.8 1.8 0 0 0-3 .9v.2a1.8 1.8 0 0 1-3.6 0v-.2a1.8 1.8 0 0 0-3-.9l-.1.1a1.8 1.8 0 0 1-2.5-2.5l.1-.1a1.8 1.8 0 0 0-.9-3h-.2a1.8 1.8 0 0 1 0-3.6h.2a1.8 1.8 0 0 0 .9-3l-.1-.1a1.8 1.8 0 0 1 2.5-2.5l.1.1a1.8 1.8 0 0 0 3-.9v-.2a1.8 1.8 0 0 1 3.6 0v.2a1.8 1.8 0 0 0 3 .9l.1-.1a1.8 1.8 0 0 1 2.5 2.5l-.1.1a1.8 1.8 0 0 0 .9 3h.2a1.8 1.8 0 0 1 0 3.6h-.2a1.8 1.8 0 0 0-.9 3Z" /></>,
   activity: <><path d="M3 12h4l2.2-6 4.2 12 2.2-6H21" /></>,
+  account: <><circle cx="12" cy="8.5" r="3.8" /><path d="M4.8 20c.9-3.6 3.7-5.8 7.2-5.8s6.3 2.2 7.2 5.8" /></>,
+  security: <><path d="M12 3 4.5 6v5.5c0 4.5 3.2 8.4 7.5 9.5 4.3-1.1 7.5-5 7.5-9.5V6L12 3Z" /><path d="m9 12 2 2 4-4" /></>,
 };
 
 const contentFields = {
@@ -87,16 +91,39 @@ function AdminIcon({ name, size = 17 }) {
   return <svg className="admin-icon" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">{sectionIcons[name] || sectionIcons.overview}</svg>;
 }
 
-function AdminLogin({ hasAdmin, onLogin }) {
+function AdminLogin({ hasAdmin, onLogin, onVerify }) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [challenge, setChallenge] = useState('');
+  const [code, setCode] = useState('');
+  const [recovery, setRecovery] = useState(false);
   async function submit(event) {
     event.preventDefault(); setBusy(true); setError('');
-    try { await onLogin(email, password); } catch (reason) { setError(reason.message); }
+    try {
+      const next = await onLogin(email, password);
+      if (next?.challenge) { setChallenge(next.challenge); setCode(''); setRecovery(false); setPassword(''); }
+    } catch (reason) { setError(reason.message); }
     finally { setBusy(false); }
   }
+  async function verify(event) {
+    event.preventDefault(); setBusy(true); setError('');
+    try { await onVerify(challenge, code, recovery); }
+    catch (reason) {
+      setError(reason.message);
+      if (/again/i.test(reason.message) && /email and password/i.test(reason.message)) { setChallenge(''); setCode(''); }
+    } finally { setBusy(false); }
+  }
+  if (challenge) return <main className="admin-login-wrap"><div className="admin-login-card"><AdminBrand /><p className="admin-kicker">TWO-STEP VERIFICATION</p><h1>{recovery ? 'Use a recovery code.' : 'Enter your code.'}</h1><p className="admin-subtitle">{recovery ? 'Enter one of the recovery codes you saved when you turned on two-factor authentication. Each code works once.' : 'Open your authenticator app and enter the 6-digit code for this admin account.'}</p>
+    <form onSubmit={verify} className="admin-login-form admin-2fa-form">
+      {recovery
+        ? <label>Recovery code<input key="recovery" autoComplete="off" autoCapitalize="none" spellCheck={false} required value={code} onChange={(event) => setCode(event.target.value)} placeholder="xxxxx-xxxxx" autoFocus /></label>
+        : <label>6-digit code<input key="totp" className="admin-2fa-input" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9 ]{6,7}" maxLength={7} required value={code} onChange={(event) => setCode(event.target.value.replace(/[^\d ]/g, ''))} placeholder="123 456" autoFocus /></label>}
+      {error && <p className="admin-error" role="alert">{error}</p>}
+      <AdminActionButton className="button button-dark" type="submit" loading={busy} loadingLabel="Verifying…">Verify and sign in <span aria-hidden="true">↗</span></AdminActionButton>
+      <div className="admin-2fa-links"><button type="button" className="admin-link-button" onClick={() => { setRecovery(!recovery); setCode(''); setError(''); }}>{recovery ? 'Use authenticator code instead' : 'Lost your phone? Use a recovery code'}</button><button type="button" className="admin-link-button" onClick={() => { setChallenge(''); setCode(''); setError(''); }}>← Back</button></div>
+    </form></div></main>;
   return <main className="admin-login-wrap"><div className="admin-login-card"><AdminBrand />{hasAdmin ? <><p className="admin-kicker">PRIVATE ADMIN AREA</p><h1>Welcome back.</h1><p className="admin-subtitle">Sign in to manage your portfolio content and project enquiries.</p><form onSubmit={submit} className="admin-login-form"><label>Email address<input type="email" autoComplete="username" required value={email} onChange={(event) => setEmail(event.target.value)} /></label><label>Password<input type="password" autoComplete="current-password" required value={password} onChange={(event) => setPassword(event.target.value)} /></label>{error && <p className="admin-error" role="alert">{error}</p>}<AdminActionButton className="button button-dark" type="submit" loading={busy} loadingLabel="Signing in…">Sign in <span aria-hidden="true">↗</span></AdminActionButton></form></> : <><p className="admin-kicker">FIRST-TIME SETUP</p><h1>Create the owner account.</h1><p className="admin-subtitle">No admin account exists yet. Create one from the project terminal. Password entry is hidden while you type.</p><pre className="setup-command">npm run admin:create</pre><p className="admin-footnote">Keep the account password private. The public site does not expose admin links.</p></>}</div></main>;
 }
 
@@ -127,6 +154,7 @@ function ContentManager({ resource, csrfToken }) {
   const [openingItemId, setOpeningItemId] = useState('');
   const [bulkSelectedIds, setBulkSelectedIds] = useState([]);
   const [managerSelectedIds, setManagerSelectedIds] = useState([]);
+  const [statusFilter, setStatusFilter] = useState('all');
 
   const [refresh, setRefresh] = useState(0);
   const [previewVisible, setPreviewVisible] = useState(false);
@@ -208,7 +236,7 @@ function ContentManager({ resource, csrfToken }) {
     finally { setUploadingImage(false); }
   }
 
-  async function save(event, overrides = {}) {
+  async function save(event, overrides: any = {}) {
     event?.preventDefault?.(); setBusy(true); setBusyAction(overrides.status === 'published' ? 'publish' : 'save'); setNotice({ type: '', text: '' });
     try {
       const route = `/resources/${resource}${selected?.id ? `/${encodeURIComponent(selected.id)}` : ''}`;
@@ -225,6 +253,54 @@ function ContentManager({ resource, csrfToken }) {
     try {
       const result = await adminRequest(`/resources/${resource}/${encodeURIComponent(selected.id)}`, { method: 'DELETE', csrfToken });
       setNotice({ type: 'success', text: 'Item archived or hidden.' }); setRefresh((value) => value + 1); setSelected(result); setForm({ ...blankRecords[resource], ...result }); setProjectDirty(false);
+    } catch (error) { setNotice({ type: 'error', text: error.message }); }
+    finally { setBusy(false); setBusyAction(''); }
+  }
+  async function deleteProjects(targets) {
+    if (!targets.length) return;
+    setBusy(true); setBusyAction('delete'); setNotice({ type: '', text: '' });
+    const removed = [];
+    let failed = 0;
+    try {
+      for (const item of targets) {
+        try { await adminRequest(`/resources/${resource}/${encodeURIComponent(item.id)}/permanent`, { method: 'DELETE', csrfToken }); removed.push(item.id); }
+        catch { failed += 1; }
+      }
+      setItems((current) => current.filter((item) => !removed.includes(item.id)));
+      setBulkSelectedIds((current) => current.filter((id) => !removed.includes(id)));
+      if (selected?.id && removed.includes(selected.id)) { setSelected(null); setForm({ ...blankRecords[resource] }); setProjectDirty(false); setProjectEditorOpen(false); }
+      const name = targets.length === 1 ? `“${targets[0].title || 'Untitled project'}”` : `${removed.length} projects`;
+      setNotice({ type: failed ? 'error' : 'success', text: failed ? `${removed.length} deleted; ${failed} could not be deleted. Try again.` : `${name} ${removed.length === 1 ? 'was' : 'were'} deleted.` });
+    } finally { setBusy(false); setBusyAction(''); }
+  }
+  function requestDelete(targets) {
+    const one = targets.length === 1;
+    setProjectConfirmation({
+      kicker: 'PERMANENT ACTION', cancelLabel: 'Cancel', danger: true,
+      title: one ? `Delete “${targets[0].title || 'Untitled project'}”?` : `Delete ${targets.length} projects?`,
+      message: `${one ? 'This project' : 'These projects'} will be removed from your site and from this list. This can't be undone. To hide ${one ? 'it' : 'them'} but keep a copy, use Archive instead.`,
+      confirmLabel: one ? 'Delete project' : `Delete ${targets.length} projects`,
+      onConfirm: () => deleteProjects(targets),
+    });
+  }
+  async function setProjectStatus(item, status) {
+    setBusy(true); setBusyAction(`row-${item.id}`); setNotice({ type: '', text: '' });
+    try {
+      const result = status === 'archived'
+        ? await adminRequest(`/resources/projects/${encodeURIComponent(item.id)}`, { method: 'DELETE', csrfToken })
+        : await adminRequest(`/resources/projects/${encodeURIComponent(item.id)}`, { method: 'PUT', body: { ...item, status }, csrfToken });
+      setItems((current) => current.map((entry) => entry.id === result.id ? result : entry));
+      const name = `“${item.title || 'Untitled project'}”`;
+      setNotice({ type: 'success', text: status === 'published' ? `${name} is live on your site.` : status === 'archived' ? `${name} was archived and hidden from your site.` : item.status === 'archived' ? `${name} was restored as a draft.` : `${name} was moved to drafts.` });
+    } catch (error) { setNotice({ type: 'error', text: error.message }); }
+    finally { setBusy(false); setBusyAction(''); }
+  }
+  async function duplicateProject(item) {
+    setBusy(true); setBusyAction(`row-${item.id}`); setNotice({ type: '', text: '' });
+    try {
+      const copy = await adminRequest(`/resources/projects/${encodeURIComponent(item.id)}/duplicate`, { method: 'POST', body: {}, csrfToken });
+      setItems((current) => [copy, ...current]);
+      setNotice({ type: 'success', text: `Created “${copy.title}” as a draft.` });
     } catch (error) { setNotice({ type: 'error', text: error.message }); }
     finally { setBusy(false); setBusyAction(''); }
   }
@@ -291,22 +367,32 @@ function ContentManager({ resource, csrfToken }) {
       if (projectDirty) setProjectConfirmation({ title: 'Leave without saving?', message: 'This project has unsaved changes. Leave the editor and discard them?', confirmLabel: 'Discard changes', onConfirm: leave });
       else leave();
     }
-    const visibleProjectIds = filtered.map((item) => item.id).filter(Boolean);
+    const statusCounts = { all: items.length, published: 0, draft: 0, archived: 0 };
+    for (const item of items) statusCounts[item.status || 'draft'] = (statusCounts[item.status || 'draft'] || 0) + 1;
+    const projectRows = filtered.filter((item) => statusFilter === 'all' || (item.status || 'draft') === statusFilter);
+    const visibleProjectIds = projectRows.map((item) => item.id).filter(Boolean);
     const allProjectsSelected = visibleProjectIds.length > 0 && visibleProjectIds.every((id) => bulkSelectedIds.includes(id));
     function toggleProject(id, checked) { setBulkSelectedIds((current) => checked ? [...new Set([...current, id])] : current.filter((itemId) => itemId !== id)); }
     function requestBulkProjectArchive() {
       setProjectConfirmation({ title: `Archive ${bulkSelectedIds.length} selected project${bulkSelectedIds.length === 1 ? '' : 's'}?`, message: 'The selected projects will be removed from the public portfolio. You can restore them later from this list.', confirmLabel: 'Archive selected', danger: true, onConfirm: () => runProjectBulk('archived') });
     }
-    if (projectEditorOpen) return <><VisualContentBuilder resource={resource} items={items} loading={loading} opening={Boolean(openingItemId)} openingLabel={openingItemId === 'new' ? 'Preparing a new project…' : undefined} selected={selected} form={form} onEdit={requestProjectEdit} onNew={requestProjectNew} onExit={requestProjectExit} onChange={change} onDirty={() => setProjectDirty(true)} onSave={save} onPublish={() => save(undefined, { status: 'published' })} onArchive={archive} busy={busy} busyAction={busyAction} notice={notice} csrfToken={csrfToken} />{projectConfirmation && <AdminConfirmDialog confirmation={projectConfirmation} onCancel={() => setProjectConfirmation(null)} onConfirm={() => { const action = projectConfirmation.onConfirm; setProjectConfirmation(null); action?.(); }} />}</>;
+    if (projectEditorOpen) return <><VisualContentBuilder resource={resource} items={items} loading={loading} opening={Boolean(openingItemId)} openingLabel={openingItemId === 'new' ? 'Preparing a new project…' : undefined} selected={selected} form={form} onEdit={requestProjectEdit} onNew={requestProjectNew} onExit={requestProjectExit} onChange={change} onDirty={() => setProjectDirty(true)} onSave={save} onPublish={() => save(undefined, { status: 'published' })} onArchive={archive} onDelete={selected?.id ? () => requestDelete([selected]) : undefined} busy={busy} busyAction={busyAction} notice={notice} csrfToken={csrfToken} />{projectConfirmation && <AdminConfirmDialog confirmation={projectConfirmation} onCancel={() => setProjectConfirmation(null)} onConfirm={() => { const action = projectConfirmation.onConfirm; setProjectConfirmation(null); action?.(); }} />}</>;
     return <section className="admin-section project-workspace">
       <div className="admin-section-heading"><div><p className="admin-kicker">PORTFOLIO WORKSPACE</p><h1>Projects</h1><p>Shape each case study with images, video, and a clear story.</p></div><AdminActionButton className="admin-primary" type="button" onClick={requestProjectNew} loading={openingItemId === 'new'} loadingLabel="Preparing editor…">+ New project</AdminActionButton></div>
       <div className="project-library-toolbar">
+        <div className="project-status-tabs" role="group" aria-label="Filter projects by status">{[['all', 'All'], ['published', 'Published'], ['draft', 'Drafts'], ['archived', 'Archived']].map(([key, label]) => <button key={key} type="button" className={statusFilter === key ? 'active' : ''} aria-pressed={statusFilter === key} onClick={() => { setStatusFilter(key); setBulkSelectedIds([]); }}>{label}<span>{statusCounts[key] || 0}</span></button>)}</div>
         <label className="admin-search"><span className="sr-only">Search projects</span><input type="search" value={search} onChange={(event) => { setSearch(event.target.value); setBulkSelectedIds([]); }} placeholder="Search projects" /></label>
-        {bulkSelectedIds.length > 0 && <div className="project-bulk-actions" role="toolbar" aria-label="Bulk project actions"><span>{bulkSelectedIds.length} selected</span><AdminActionButton className="admin-quiet" type="button" onClick={() => runProjectBulk('published')} loading={busyAction === 'bulk-published'} disabled={busy && busyAction !== 'bulk-published'} loadingLabel="Publishing…">Publish</AdminActionButton><AdminActionButton className="admin-quiet" type="button" onClick={() => runProjectBulk('draft')} loading={busyAction === 'bulk-draft'} disabled={busy && busyAction !== 'bulk-draft'} loadingLabel="Updating…">Move to drafts</AdminActionButton><AdminActionButton className="admin-quiet danger" type="button" onClick={requestBulkProjectArchive} loading={busyAction === 'bulk-archived'} disabled={busy} loadingLabel="Archiving…">Archive</AdminActionButton><button className="admin-quiet" type="button" onClick={() => setBulkSelectedIds([])} disabled={busy}>Clear</button></div>}
+        {bulkSelectedIds.length > 0 && <div className="project-bulk-actions" role="toolbar" aria-label="Bulk project actions"><span>{bulkSelectedIds.length} selected</span><AdminActionButton className="admin-quiet" type="button" onClick={() => runProjectBulk('published')} loading={busyAction === 'bulk-published'} disabled={busy && busyAction !== 'bulk-published'} loadingLabel="Publishing…">Publish</AdminActionButton><AdminActionButton className="admin-quiet" type="button" onClick={() => runProjectBulk('draft')} loading={busyAction === 'bulk-draft'} disabled={busy && busyAction !== 'bulk-draft'} loadingLabel="Updating…">Move to drafts</AdminActionButton><AdminActionButton className="admin-quiet" type="button" onClick={requestBulkProjectArchive} loading={busyAction === 'bulk-archived'} disabled={busy} loadingLabel="Archiving…">Archive</AdminActionButton><AdminActionButton className="admin-quiet danger" type="button" onClick={() => requestDelete(items.filter((item) => bulkSelectedIds.includes(item.id)))} loading={busyAction === 'delete'} disabled={busy} loadingLabel="Deleting…">Delete</AdminActionButton><button className="admin-quiet" type="button" onClick={() => setBulkSelectedIds([])} disabled={busy}>Clear</button></div>}
       </div>
       {notice.text && <p className={`admin-notice ${notice.type}`} role="status">{notice.text}</p>}
       <div className="project-library">
-        {loading ? <AdminLoadingState label="Loading projects" variant="rows" count={4} /> : filtered.length ? <div className="admin-table-scroll"><table className="admin-data-table project-admin-table"><thead><tr><th className="selection-column"><input type="checkbox" aria-label="Select all visible projects" checked={allProjectsSelected} disabled={busy} onChange={(event) => setBulkSelectedIds(event.target.checked ? visibleProjectIds : [])} /></th><th>Project</th><th>Type</th><th>Status</th><th><span className="sr-only">Actions</span></th></tr></thead><tbody>{filtered.map((item) => <tr key={item.id} className={bulkSelectedIds.includes(item.id) ? 'is-selected' : ''}><td className="selection-column"><input type="checkbox" aria-label={`Select ${item.title || 'project'}`} checked={bulkSelectedIds.includes(item.id)} disabled={busy} onChange={(event) => toggleProject(item.id, event.target.checked)} /></td><td><button className="admin-table-record project-table-record" type="button" disabled={busy} onClick={() => requestProjectEdit(item)}><span className="project-library-cover">{item.coverImage ? <img src={item.coverImage} alt="" /> : <span aria-hidden="true">↗</span>}</span><span><strong>{item.title || 'Untitled project'}</strong><small>{item.clientLabel || 'Case study'}{item.updatedAt ? ` · Updated ${prettyDate(item.updatedAt)}` : ''}</small></span></button></td><td>{item.projectType || 'Case study'}</td><td><span className={`admin-table-status is-${item.status || 'draft'}`}>{recordStatus(resource, item)}</span></td><td className="table-action-cell"><AdminActionButton className="admin-quiet project-library-open" type="button" onClick={() => requestProjectEdit(item)} loading={openingItemId === item.id} disabled={busy && openingItemId !== item.id} loadingLabel="Opening…" aria-label={`Open ${item.title || 'project'}`}>↗</AdminActionButton></td></tr>)}</tbody></table></div> : <div className="project-library-empty"><span>01</span><h2>Your case studies start here.</h2><p>Add a project, build its story visually, and preview it before publishing.</p><button className="admin-secondary" type="button" onClick={requestProjectNew}>Create your first project</button></div>}
+        {loading ? <AdminLoadingState label="Loading projects" variant="rows" count={4} /> : projectRows.length ? <div className="admin-table-scroll"><table className="admin-data-table project-admin-table"><thead><tr><th className="selection-column"><input type="checkbox" aria-label="Select all visible projects" checked={allProjectsSelected} disabled={busy} onChange={(event) => setBulkSelectedIds(event.target.checked ? visibleProjectIds : [])} /></th><th>Project</th><th>Type</th><th>Status</th><th><span className="sr-only">Actions</span></th></tr></thead><tbody>{projectRows.map((item) => <tr key={item.id} className={bulkSelectedIds.includes(item.id) ? 'is-selected' : ''}><td className="selection-column"><input type="checkbox" aria-label={`Select ${item.title || 'project'}`} checked={bulkSelectedIds.includes(item.id)} disabled={busy} onChange={(event) => toggleProject(item.id, event.target.checked)} /></td><td><button className="admin-table-record project-table-record" type="button" disabled={busy} onClick={() => requestProjectEdit(item)}><span className="project-library-cover">{item.coverImage ? <img src={item.coverImage} alt="" /> : <span aria-hidden="true">↗</span>}</span><span><strong>{item.title || 'Untitled project'}</strong><small>{item.clientLabel || 'Case study'}{item.updatedAt ? ` · Updated ${prettyDate(item.updatedAt)}` : ''}</small></span></button></td><td>{item.projectType || 'Case study'}</td><td><span className={`admin-table-status is-${item.status || 'draft'}`}>{recordStatus(resource, item)}</span></td><td className="table-action-cell"><div className="row-actions">{busyAction === `row-${item.id}` ? <AdminSpinner label="Updating project" /> : null}<AdminActionButton className="row-action-button" type="button" onClick={() => requestProjectEdit(item)} loading={openingItemId === item.id} disabled={busy && openingItemId !== item.id} loadingLabel="Opening…" aria-label={`Edit ${item.title || 'project'}`}><RowActionIcon name="edit" /><span>Edit</span></AdminActionButton>{item.status === 'published' && item.slug ? <a className="row-action-button is-icon" href={`/projects/${encodeURIComponent(item.slug)}`} target="_blank" rel="noreferrer" aria-label={`View ${item.title || 'project'} on your site`} title="View on site"><RowActionIcon name="view" /></a> : <span className="row-action-button is-icon is-placeholder" aria-hidden="true" />}<RowMenu label={`More actions for ${item.title || 'project'}`} disabled={busy} items={[
+          { label: 'Duplicate', icon: 'copy', onClick: () => duplicateProject(item) },
+          item.status === 'published' ? { label: 'Move to drafts', icon: 'draft', onClick: () => setProjectStatus(item, 'draft') } : { label: 'Publish', icon: 'publish', onClick: () => setProjectStatus(item, 'published') },
+          item.status === 'archived' ? { label: 'Restore as draft', icon: 'restore', onClick: () => setProjectStatus(item, 'draft') } : { label: 'Archive', icon: 'archive', onClick: () => setProjectStatus(item, 'archived') },
+          'divider',
+          { label: 'Delete permanently', icon: 'trash', danger: true, onClick: () => requestDelete([item]) },
+        ]} /></div></td></tr>)}</tbody></table></div> : items.length ? <div className="project-library-empty"><span>—</span><h2>No {statusFilter === 'draft' ? 'drafts' : statusFilter === 'all' ? 'matching projects' : `${statusFilter} projects`}.</h2><p>{search ? 'Try a different search.' : 'Projects with this status will appear here.'}</p><button className="admin-secondary" type="button" onClick={() => { setStatusFilter('all'); setSearch(''); }}>Show all projects</button></div> : <div className="project-library-empty"><span>01</span><h2>Your case studies start here.</h2><p>Add a project, build its story visually, and preview it before publishing.</p><button className="admin-secondary" type="button" onClick={requestProjectNew}>Create your first project</button></div>}
       </div>
       {projectConfirmation && <AdminConfirmDialog confirmation={projectConfirmation} onCancel={() => setProjectConfirmation(null)} onConfirm={() => { const action = projectConfirmation.onConfirm; setProjectConfirmation(null); action?.(); }} />}
     </section>;
@@ -466,7 +552,7 @@ function BlogWorkspace({ csrfToken }) {
     }
     leave();
   }
-  async function save(event, overrides = {}) {
+  async function save(event, overrides: any = {}) {
     event?.preventDefault?.();
     setBusy(true); setBusyAction(overrides.status === 'published' ? 'publish' : 'save');
     setNotice({ type: '', text: '' });
@@ -574,13 +660,42 @@ function BlogWorkspace({ csrfToken }) {
   </section>;
 }
 
+function RowActionIcon({ name }) {
+  const paths = {
+    edit: <><path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16v4Z" /><path d="m13.5 6.5 4 4" /></>,
+    view: <><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z" /><circle cx="12" cy="12" r="3" /></>,
+    more: <><circle cx="5.5" cy="12" r="1.4" /><circle cx="12" cy="12" r="1.4" /><circle cx="18.5" cy="12" r="1.4" /></>,
+    copy: <><rect x="8.5" y="8.5" width="11" height="11" rx="2" /><path d="M15.5 8.5V6.5a2 2 0 0 0-2-2h-7a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h2" /></>,
+    publish: <><path d="M12 19V7M6.5 12.5 12 7l5.5 5.5M5 4.5h14" /></>,
+    draft: <><path d="M5 19.5h14M7 15.5l10-10M7 5.5h10v10" /></>,
+    archive: <><rect x="3.5" y="4.5" width="17" height="4.5" rx="1.2" /><path d="M5 9v9a1.5 1.5 0 0 0 1.5 1.5h11A1.5 1.5 0 0 0 19 18V9M10 13h4" /></>,
+    restore: <><path d="M4 12a8 8 0 1 0 2.4-5.7L4 8.5" /><path d="M4 4v4.5h4.5" /></>,
+    trash: <><path d="M4.5 7h15M10 11v6M14 11v6M6 7l1 12.5a1.5 1.5 0 0 0 1.5 1.5h7a1.5 1.5 0 0 0 1.5-1.5L18 7M9 7V4.5h6V7" /></>,
+  };
+  return <svg className="admin-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">{paths[name]}</svg>;
+}
+
+function RowMenu({ label, items, disabled = false }) {
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    if (!open) return undefined;
+    const close = (event) => { if (event.type === 'keydown' ? event.key === 'Escape' : !event.target.closest?.('.row-menu')) setOpen(false); };
+    document.addEventListener('mousedown', close); document.addEventListener('keydown', close);
+    return () => { document.removeEventListener('mousedown', close); document.removeEventListener('keydown', close); };
+  }, [open]);
+  return <div className={`row-menu${open ? ' is-open' : ''}`}>
+    <button type="button" className="row-action-button is-icon" aria-label={label} aria-haspopup="menu" aria-expanded={open} disabled={disabled} onClick={() => setOpen(!open)} title="More actions"><RowActionIcon name="more" /></button>
+    {open && <div className="row-menu-list" role="menu">{items.filter(Boolean).map((item, index) => item === 'divider' ? <span key={`d${index}`} className="row-menu-divider" role="separator" /> : <button key={item.label} type="button" role="menuitem" className={item.danger ? 'is-danger' : ''} onClick={() => { setOpen(false); item.onClick(); }}><RowActionIcon name={item.icon} /><span>{item.label}</span></button>)}</div>}
+  </div>;
+}
+
 function AdminConfirmDialog({ confirmation, onCancel, onConfirm }) {
   useEffect(() => {
     const closeOnEscape = (event) => { if (event.key === 'Escape') onCancel(); };
     window.addEventListener('keydown', closeOnEscape);
     return () => window.removeEventListener('keydown', closeOnEscape);
   }, [onCancel]);
-  return <div className="admin-confirm-overlay" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onCancel(); }}><section className="admin-confirm-dialog" role="alertdialog" aria-modal="true" aria-labelledby="admin-confirm-title" aria-describedby="admin-confirm-copy"><span className="admin-confirm-mark" aria-hidden="true">!</span><p className="admin-kicker">UNSAVED WORK</p><h2 id="admin-confirm-title">{confirmation.title}</h2><p id="admin-confirm-copy">{confirmation.message}</p><div className="admin-confirm-actions"><button type="button" className="admin-secondary" onClick={onCancel}>Keep editing</button><button type="button" className={confirmation.danger ? 'admin-primary is-danger' : 'admin-primary'} onClick={onConfirm}>{confirmation.confirmLabel || 'Continue'}</button></div></section></div>;
+  return <div className="admin-confirm-overlay" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onCancel(); }}><section className="admin-confirm-dialog" role="alertdialog" aria-modal="true" aria-labelledby="admin-confirm-title" aria-describedby="admin-confirm-copy"><span className="admin-confirm-mark" aria-hidden="true">!</span><p className="admin-kicker">{confirmation.kicker || 'UNSAVED WORK'}</p><h2 id="admin-confirm-title">{confirmation.title}</h2><p id="admin-confirm-copy">{confirmation.message}</p><div className="admin-confirm-actions"><button type="button" className="admin-secondary" onClick={onCancel}>{confirmation.cancelLabel || 'Keep editing'}</button><button type="button" className={confirmation.danger ? 'admin-primary is-danger' : 'admin-primary'} onClick={onConfirm}>{confirmation.confirmLabel || 'Continue'}</button></div></section></div>;
 }
 
 function BlogCreateDialog({ title, onTitleChange, onClose, onSubmit, busy = false }) {
@@ -589,7 +704,7 @@ function BlogCreateDialog({ title, onTitleChange, onClose, onSubmit, busy = fals
   </form></div>;
 }
 
-function ArticleRow({ item, onEdit, onRestore, busy = false, opening = false }) {
+function ArticleRow({ item, onEdit, onRestore = undefined, busy = false, opening = false }: any) {
   const status = articleStatus(item);
   return <div className="blog-admin-row"><button type="button" className="blog-admin-row-main" onClick={() => onEdit(item)}><span className="blog-admin-row-cover">{item.coverImage ? <img src={item.coverImage} alt="" /> : <span aria-hidden="true">Aa</span>}</span><span className="blog-admin-row-copy"><strong>{item.title || 'Untitled article'}</strong><small>{item.categories?.join(' · ') || 'Uncategorized'}{item.updatedAt && <> <i aria-hidden="true">·</i> Updated {prettyDate(item.updatedAt)}</>}</small></span></button><span className={`blog-status-badge is-${status}`}>{status === 'archived' ? 'In trash' : status}</span>{status === 'archived' ? <AdminActionButton type="button" className="admin-quiet blog-restore-button" onClick={() => onRestore?.(item)} loading={busy} loadingLabel="Restoring…">Restore</AdminActionButton> : <AdminActionButton type="button" className="blog-row-open" aria-label={`Edit ${item.title || 'article'}`} onClick={() => onEdit(item)} loading={opening} loadingLabel="Opening…">↗</AdminActionButton>}</div>;
 }
@@ -698,6 +813,11 @@ function LiveChatManager({ csrfToken }) {
   const [busyAction, setBusyAction] = useState('');
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
+  // On phones the conversation opens below the list, so bring it into view.
+  useEffect(() => {
+    if (!conversation?.id || !window.matchMedia('(max-width: 760px)').matches) return;
+    document.querySelector('.live-chat-detail')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }, [conversation?.id]);
   const [aiStatus, setAiStatus] = useState({ aiPowered: false, model: '' });
 
   async function refreshList() {
@@ -760,7 +880,7 @@ function LiveChatManager({ csrfToken }) {
     return matchesFilter && haystack.includes(search.trim().toLowerCase());
   }), [items, filter, search]);
 
-  async function action(path, body = {}, actionType = 'update') {
+  async function action(path, body: any = {}, actionType = 'update') {
     if (!conversation || conversation.id !== selectedId || busy) return;
     setBusy(true); setBusyAction(actionType); setError(''); setNotice('');
     try {
@@ -823,42 +943,155 @@ function PaymentsPanel() {
   return <section className="admin-section"><div className="admin-section-heading"><div><p className="admin-kicker">PAYMENT ACTIVITY</p><h1>Payments</h1><p>Review recorded transactions. Checkout and live charges remain disabled until the owner completes provider setup.</p></div></div><div className="payment-disabled"><span className="payment-lock">⌑</span><div><h2>Payments are disabled</h2><p>No provider, operating country, currency, or paid offer is configured. The public site has no checkout link and this dashboard cannot activate live charges.</p><p>Before enabling payments, choose the provider and currency that match the business’s operating country and settlement needs, then provide test credentials and webhook settings.</p></div></div><div className="admin-card"><h2>Recorded transactions</h2>{error ? <p className="admin-notice error">{error}</p> : !items ? <AdminLoadingState label="Loading transaction history" variant="rows" count={3} /> : items.length ? <div className="payment-records">{items.map((item) => <div className="activity-row" key={item.id}><span>{item.status}</span><strong>{item.offerLabel || item.provider || 'Provider transaction'}</strong><span>{item.amountMinor} minor units {item.currency}</span><time>{prettyDate(item.createdAt)}</time></div>)}</div> : <p className="admin-muted">No transactions have been recorded.</p>}</div></section>;
 }
 
-function OverviewPanel({ onNavigate }) {
+function OverviewPanel({ onNavigate, user = null }) {
+  const hour = new Date().getHours();
+  const greeting = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
   const [data, setData] = useState(null); const [error, setError] = useState('');
   useEffect(() => { adminRequest('/overview').then(setData).catch((reason) => setError(reason.message)); }, []);
   if (error) return <section className="admin-section"><p className="admin-notice error">{error}</p></section>;
   if (!data) return <section className="admin-section admin-overview-page" aria-busy="true"><div className="admin-section-heading"><div><p className="admin-kicker">YOUR STUDIO AT A GLANCE</p><h1>Loading your workspace</h1><p>Gathering the latest portfolio and inbox activity.</p></div></div><AdminLoadingState label="Loading dashboard" variant="dashboard" count={7} /></section>;
   const published = data.projects.published || 0; const drafts = data.projects.draft || 0;
-  return <section className="admin-section admin-overview-page"><div className="admin-section-heading"><div><p className="admin-kicker">YOUR STUDIO AT A GLANCE</p><h1>Welcome to codecSTUDIO</h1><p>Keep your portfolio, journal, and incoming conversations moving from one workspace.</p></div><a className="admin-secondary" href="/" target="_blank" rel="noreferrer">View public site <span aria-hidden="true">↗</span></a></div><div className="overview-cards"><button onClick={() => onNavigate('projects')}><span>Published projects</span><strong>{published}</strong><small>{drafts} drafts</small></button><button onClick={() => onNavigate('posts')}><span>Blog articles</span><strong>{data.posts.published || 0}</strong><small>{data.posts.draft || 0} drafts</small></button><button onClick={() => onNavigate('inquiries')}><span>New inquiries</span><strong>{data.inquiries.new}</strong><small>{data.inquiries.total} total</small></button><button onClick={() => onNavigate('chat')}><span>Active chats</span><strong>{data.chat?.open || 0}</strong><small>{data.chat?.waiting || 0} waiting for a reply</small></button></div><div className="overview-columns"><div className="admin-card"><div className="admin-card-title"><h2>Recent inquiries</h2><button className="admin-inline-link" onClick={() => onNavigate('inquiries')}>View all ↗</button></div>{data.recentInquiries.length ? data.recentInquiries.map((item) => <button className="overview-row" key={item.id} onClick={() => onNavigate('inquiries')}><strong>{item.name}</strong><span>{item.projectType || 'Project enquiry'}</span><time>{prettyDate(item.createdAt, { month: 'short', day: 'numeric' })}</time></button>) : <p className="admin-muted">No enquiries yet.</p>}</div><div className="admin-card"><div className="admin-card-title"><h2>Recent activity</h2><button className="admin-inline-link" onClick={() => onNavigate('activity')}>View log ↗</button></div>{data.recentActivity.length ? data.recentActivity.slice(0, 6).map((item) => <div className="activity-row" key={item.id}><span>{item.action.replace('_', ' ')}</span><strong>{item.summary}</strong><time>{prettyDate(item.createdAt, { month: 'short', day: 'numeric' })}</time></div>) : <p className="admin-muted">No admin actions yet.</p>}</div></div></section>;
+  const firstName = String(data.ownerName || '').trim().split(/\s+/)[0];
+  const leads = Array.isArray(data.weeklyLeads) ? data.weeklyLeads : [];
+  const leadTotal = leads.reduce((sum, day) => sum + day.chats + day.inquiries, 0);
+  const leadMax = Math.max(1, ...leads.map((day) => day.chats + day.inquiries));
+  const pending = (data.inquiries.new || 0) + (data.chat?.waiting || 0);
+  const quickActions = [
+    ['projects', 'New project', 'Add a case study'],
+    ['posts', 'Write an article', 'Draft for the journal'],
+    ['testimonials', 'Add a testimonial', 'Share client praise'],
+    ['settings', 'Site settings', 'Profile, CV and SEO'],
+  ];
+  const stats = [
+    ['projects', 'Projects', published, `${drafts} draft${drafts === 1 ? '' : 's'}`],
+    ['posts', 'Articles', data.posts.published || 0, `${data.posts.draft || 0} draft${data.posts.draft === 1 ? '' : 's'}`],
+    ['inquiries', 'Inquiries', data.inquiries.new, `${data.inquiries.total} total`],
+    ['chat', 'Live chats', data.chat?.open || 0, `${data.chat?.waiting || 0} waiting`],
+  ];
+  return <section className="admin-section admin-overview-page"><div className="overview-layout"><div className="overview-main">
+    <div className="admin-section-heading overview-hero"><div><p className="admin-kicker">CODECSTUDIO · CONTENT STUDIO</p><h1>Build, publish and grow your studio.</h1><p>Projects, articles and client conversations, all in one place.</p></div><a className="admin-secondary overview-hero-cta" href="/" target="_blank" rel="noreferrer">View public site <span aria-hidden="true">↗</span></a><span className="overview-hero-spark is-one" aria-hidden="true" /><span className="overview-hero-spark is-two" aria-hidden="true" /><span className="overview-hero-spark is-three" aria-hidden="true" /></div>
+    <div className="overview-cards">{stats.map(([key, label, value, meta]) => <button type="button" key={key} className={`is-${key}`} onClick={() => onNavigate(key)}><AdminIcon name={key} /><span>{label}</span><strong>{value}</strong><small>{meta}</small></button>)}</div>
+    <div className="overview-columns"><div className="admin-card"><div className="admin-card-title"><h2>Recent inquiries</h2><button className="admin-inline-link" onClick={() => onNavigate('inquiries')}>See all</button></div>{data.recentInquiries.length ? data.recentInquiries.map((item) => <button className="overview-row" key={item.id} onClick={() => onNavigate('inquiries')}><strong>{item.name}</strong><span>{item.projectType || 'Project enquiry'}</span><time>{prettyDate(item.createdAt, { month: 'short', day: 'numeric' })}</time></button>) : <div className="overview-empty"><AdminIcon name="inquiries" /><p>No enquiries yet.</p><small>New project enquiries from your contact form will appear here.</small></div>}</div><div className="admin-card"><div className="admin-card-title"><h2>Recent activity</h2><button className="admin-inline-link" onClick={() => onNavigate('activity')}>See all</button></div>{data.recentActivity.length ? data.recentActivity.slice(0, 6).map((item) => <div className="activity-row" key={item.id}><span>{item.action.replace('_', ' ')}</span><strong>{item.summary}</strong><time>{prettyDate(item.createdAt, { month: 'short', day: 'numeric' })}</time></div>) : <p className="admin-muted">No admin actions yet.</p>}</div></div>
+  </div><aside className="overview-aside admin-card">
+    <div className="overview-aside-head"><h2>Today</h2></div>
+    <div className="overview-greeting"><span className="overview-ring" style={{ ['--ring' as string]: `${Math.min(100, pending * 20)}%` }}>{user?.avatarUrl ? <img className="overview-ring-img" src={user.avatarUrl} alt="" /> : <span>{(user?.displayName || user?.email || firstName || 'A').slice(0, 1).toUpperCase()}</span>}{pending > 0 && <b>{pending}</b>}</span><h3>{greeting}{firstName ? `, ${firstName}` : ''} 👋</h3><p>{pending ? `You have ${pending} conversation${pending === 1 ? '' : 's'} waiting.` : 'Your inbox is clear. Nice work.'}</p></div>
+    <div className={`overview-chart${leadTotal ? '' : ' is-empty'}`} aria-label={`${leadTotal} new leads in the last 7 days`}><div className="overview-chart-head"><strong>New leads</strong><small>{leadTotal ? `${leadTotal} in 7 days` : 'Last 7 days'}</small></div>{!leadTotal && <p className="overview-chart-empty">No new chats or inquiries this week yet.</p>}<div className="overview-bars">{leads.map((day) => { const total = day.chats + day.inquiries; return <div className="overview-bar" key={day.day} title={`${total} on ${day.day}`}><span style={{ height: `${Math.max(8, (total / leadMax) * 100)}%` }} className={total === leadMax && total > 0 ? 'is-peak' : ''} /><small>{new Date(`${day.day}T12:00:00`).toLocaleDateString(undefined, { weekday: 'narrow' })}</small></div>; })}</div></div>
+    <div className="overview-aside-head"><h2>Quick actions</h2></div>
+    <div className="overview-actions">{quickActions.map(([key, label, hint]) => <button type="button" key={key} onClick={() => onNavigate(key)}><span className="overview-action-icon"><AdminIcon name={key} /></span><span><strong>{label}</strong><small>{hint}</small></span><i aria-hidden="true">→</i></button>)}</div>
+  </aside></div></section>;
 }
 
-function SettingsPanel({ csrfToken }) {
+// Upload area for settings files (CV, portrait): click to browse or drop a file.
+function UploadDropzone({ accept, busy, onFile, title, hint, icon }) {
+  const [over, setOver] = useState(false);
+  return <label className={`upload-dropzone${over ? ' is-over' : ''}${busy ? ' is-busy' : ''}`}
+    onDragOver={(event) => { event.preventDefault(); setOver(true); }}
+    onDragLeave={() => setOver(false)}
+    onDrop={(event) => { event.preventDefault(); setOver(false); const file = event.dataTransfer.files?.[0]; if (file && !busy) onFile(file); }}>
+    <span className="upload-dropzone-icon">{icon}</span>
+    <span className="upload-dropzone-copy"><strong>{busy ? 'Uploading…' : title}</strong><small>{hint}</small></span>
+    <span className="upload-dropzone-cta">{busy ? <AdminSpinner label="Uploading" /> : 'Browse files'}</span>
+    <input type="file" accept={accept} disabled={busy} onChange={(event) => { const file = event.target.files?.[0]; if (file) onFile(file); event.target.value = ''; }} />
+  </label>;
+}
+
+const socialSvg = (d) => <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false"><path d={d} /></svg>;
+const socialPlatforms = [
+  { key: 'linkedin', label: 'LinkedIn', match: /linkedin/i, domain: /(^|\.)linkedin\.com$/i, placeholder: 'linkedin.com/in/your-name', icon: socialSvg('M20.447 20.452h-3.554v-5.569c0-1.328-.027-3.037-1.852-3.037-1.853 0-2.136 1.445-2.136 2.939v5.667H9.351V9h3.414v1.561h.046c.477-.9 1.637-1.85 3.37-1.85 3.601 0 4.267 2.37 4.267 5.455v6.286zM5.337 7.433c-1.144 0-2.063-.926-2.063-2.065 0-1.138.92-2.063 2.063-2.063 1.14 0 2.064.925 2.064 2.063 0 1.139-.925 2.065-2.064 2.065zm1.782 13.019H3.555V9h3.564v11.452zM22.225 0H1.771C.792 0 0 .774 0 1.729v20.542C0 23.227.792 24 1.771 24h20.451C23.2 24 24 23.227 24 22.271V1.729C24 .774 23.2 0 22.222 0h.003z') },
+  { key: 'github', label: 'GitHub', match: /github/i, domain: /(^|\.)github\.com$/i, placeholder: 'github.com/your-name', icon: socialSvg('M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.235 1.91 1.235 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12') },
+  { key: 'upwork', label: 'Upwork', match: /upwork/i, domain: /(^|\.)upwork\.com$/i, placeholder: 'upwork.com/freelancers/your-profile', icon: socialSvg('M18.561 13.158c-1.102 0-2.135-.467-3.074-1.227l.228-1.076.008-.042c.207-1.143.849-3.06 2.839-3.06 1.492 0 2.703 1.212 2.703 2.703-.001 1.489-1.212 2.702-2.704 2.702zm0-8.14c-2.539 0-4.51 1.649-5.31 4.366-1.22-1.834-2.148-4.036-2.687-5.892H7.828v7.112c-.002 1.406-1.141 2.546-2.547 2.548-1.405-.002-2.543-1.143-2.545-2.548V3.492H0v7.112c0 2.914 2.37 5.303 5.281 5.303 2.913 0 5.283-2.389 5.283-5.303v-1.19c.529 1.107 1.182 2.229 1.974 3.221l-1.673 7.873h2.797l1.213-5.71c1.063.679 2.285 1.109 3.686 1.109 3 0 5.439-2.452 5.439-5.45 0-3-2.439-5.439-5.439-5.439z') },
+  { key: 'x', label: 'X', match: /^(x|twitter|x \(twitter\))$/i, domain: /(^|\.)(x|twitter)\.com$/i, placeholder: 'x.com/your-name', icon: socialSvg('M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z') },
+  { key: 'instagram', label: 'Instagram', match: /instagram/i, domain: /(^|\.)instagram\.com$/i, placeholder: 'instagram.com/your-name', icon: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true" focusable="false"><rect x="3.5" y="3.5" width="17" height="17" rx="5" /><circle cx="12" cy="12" r="4" /><circle cx="17.2" cy="6.8" r="1.1" fill="currentColor" stroke="none" /></svg> },
+  { key: 'facebook', label: 'Facebook', match: /facebook/i, domain: /(^|\.)(facebook|fb)\.com$/i, placeholder: 'facebook.com/your-page', icon: socialSvg('M13.5 21v-7.6h2.6l.4-3.1h-3V8.4c0-.9.3-1.5 1.6-1.5h1.6V4.1c-.3 0-1.2-.1-2.3-.1-2.3 0-3.9 1.4-3.9 4v2.3H7.9v3.1h2.6V21z') },
+  { key: 'dribbble', label: 'Dribbble', match: /dribbble/i, domain: /(^|\.)dribbble\.com$/i, placeholder: 'dribbble.com/your-name', icon: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9" /><path d="M7.5 4.6c4.1 3.1 6.8 7.7 8.7 13.9M3.2 10.6c4.9.1 9.6-1.5 13.6-4.6M5.4 18.6c2.7-3.3 6.9-5 12.6-4.5" /></svg> },
+  { key: 'behance', label: 'Behance', match: /behance/i, domain: /(^|\.)behance\.net$/i, placeholder: 'behance.net/your-name', icon: <span className="social-field-letters" aria-hidden="true">Bē</span> },
+];
+function normalizeLink(value) {
+  const text = String(value || '').trim();
+  if (!text) return '';
+  return /^https?:\/\//i.test(text) ? text : `https://${text.replace(/^\/+/, '')}`;
+}
+function linkMatchesPlatform(platform, value) {
+  try { return platform.domain.test(new URL(normalizeLink(value)).hostname); } catch { return false; }
+}
+
+function SettingsPanel({ csrfToken, user, onUserChange }) {
   const [settings, setSettings] = useState(null); const [loading, setLoading] = useState(true); const [busy, setBusy] = useState(false); const [notice, setNotice] = useState('');
+  const [cvUploading, setCvUploading] = useState(false);
+  const [portraitUploading, setPortraitUploading] = useState(false);
+  const settingsTabs = [
+    ['profile', 'Profile', 'Brand, contact, CV and bio', 'settings'],
+    ['homepage', 'Homepage', 'Hero, about and approach', 'overview'],
+    ['seo', 'Search & sharing', 'Page title, description, image', 'activity'],
+    ['assistant', 'Assistant & privacy', 'Chat welcome and privacy notice', 'assistant'],
+    ['account', 'Your account', 'Admin avatar and name', 'account'],
+    ['security', 'Security', 'Two-factor, logins, sessions', 'security'],
+  ];
+  const [settingsTab, setSettingsTabState] = useState(() => {
+    try {
+      const saved = window.localStorage.getItem('codec-admin-settings-tab');
+      return settingsTabs.some(([key]) => key === saved) ? saved : 'profile';
+    } catch { return 'profile'; }
+  });
+  const isAccountTab = settingsTab === 'account' || settingsTab === 'security';
+  // Keep the active tab visible in the scrollable strip on phones.
+  useEffect(() => {
+    const tab = document.getElementById(`settings-tab-${settingsTab}`);
+    const strip = tab?.parentElement;
+    if (tab && strip && strip.scrollWidth > strip.clientWidth) strip.scrollTo({ left: tab.offsetLeft - 8, behavior: 'smooth' });
+  }, [settingsTab, loading]);
+  function setSettingsTab(key) {
+    setSettingsTabState(key);
+    try { window.localStorage.setItem('codec-admin-settings-tab', key); } catch { /* Not remembered; still switches. */ }
+  }
   useEffect(() => { adminRequest('/settings').then(setSettings).catch((error) => setNotice(error.message)).finally(() => setLoading(false)); }, []);
   if (loading) return <section className="admin-section" aria-busy="true"><div className="admin-section-heading"><div><p className="admin-kicker">PUBLIC PROFILE & SITE COPY</p><h1>Site settings</h1><p>Loading your saved settings.</p></div></div><AdminLoadingState label="Loading site settings" variant="panel" count={7} /></section>;
   if (!settings) return <section className="admin-section"><p className="admin-notice error">{notice || 'Settings could not be loaded.'}</p></section>;
   function change(group, key, value) { setSettings((current) => ({ ...current, [group]: { ...current[group], [key]: value } })); }
-  function updateSocials(value) { change('profile', 'socials', value.split('\n').filter(Boolean).map((row) => { const [label, ...url] = row.split('|'); return { label: label.trim(), url: url.join('|').trim() }; })); }
-  const socialsText = (settings.profile.socials || []).map((item) => `${item.label}|${item.url}`).join('\n');
-  async function save(event) { event.preventDefault(); setBusy(true); setNotice(''); try { const result = await adminRequest('/settings', { method: 'PUT', body: settings, csrfToken }); setSettings(result); setNotice('Settings saved.'); } catch (error) { setNotice(error.message); } finally { setBusy(false); } }
-  return <section className="admin-section"><div className="admin-section-heading"><div><p className="admin-kicker">PUBLIC PROFILE & SITE COPY</p><h1>Site settings</h1><p>Update public details. Leave email, location, and social links empty until you have real values to publish.</p></div></div><form className="settings-form" onSubmit={save}>
-    <fieldset className="settings-group"><legend>Profile</legend><div className="settings-grid"><label className="admin-field"><span>Brand name</span><input value={settings.profile.brandName || ''} onChange={(event) => change('profile','brandName',event.target.value)} required /></label><label className="admin-field"><span>Owner name (optional)</span><input value={settings.profile.ownerName || ''} onChange={(event) => change('profile','ownerName',event.target.value)} /></label><label className="admin-field"><span>Professional roles</span><input value={settings.profile.role || ''} onChange={(event) => change('profile','role',event.target.value)} /></label><label className="admin-field"><span>Contact email (optional)</span><input type="email" value={settings.profile.email || ''} onChange={(event) => change('profile','email',event.target.value)} /></label><label className="admin-field"><span>Location (optional)</span><input value={settings.profile.location || ''} onChange={(event) => change('profile','location',event.target.value)} /></label><label className="admin-field"><span>Résumé URL (optional)</span><input type="url" value={settings.profile.resumeUrl || ''} onChange={(event) => change('profile','resumeUrl',event.target.value)} /></label><label className="admin-field full-field"><span>Portrait image URL (optional)</span><input value={settings.profile.photoUrl || ''} onChange={(event) => change('profile','photoUrl',event.target.value)} placeholder="/uploads/… or https://…" /></label><label className="admin-field full-field"><span>Bio</span><textarea rows={4} value={settings.profile.bio || ''} onChange={(event) => change('profile','bio',event.target.value)} /></label><label className="admin-field full-field"><span>Social links (one per line: label|https://…)</span><textarea rows={3} value={socialsText} onChange={(event) => updateSocials(event.target.value)} placeholder={'GitHub|https://github.com/your-name\nLinkedIn|https://linkedin.com/in/your-name'} /></label></div></fieldset>
-    <fieldset className="settings-group"><legend>Homepage</legend><div className="settings-grid"><label className="admin-field"><span>Eyebrow</span><input value={settings.homepage.eyebrow || ''} onChange={(event) => change('homepage','eyebrow',event.target.value)} /></label><label className="admin-field"><span>Hero heading, line 1</span><input value={settings.homepage.title || ''} onChange={(event) => change('homepage','title',event.target.value)} required /></label><label className="admin-field"><span>Hero heading, line 2</span><input value={settings.homepage.titleAccent || ''} onChange={(event) => change('homepage','titleAccent',event.target.value)} /></label><label className="admin-field full-field"><span>Hero description</span><textarea rows={3} value={settings.homepage.description || ''} onChange={(event) => change('homepage','description',event.target.value)} required /></label><label className="admin-field"><span>Primary CTA</span><input value={settings.homepage.primaryAction || ''} onChange={(event) => change('homepage','primaryAction',event.target.value)} /></label><label className="admin-field"><span>Secondary CTA</span><input value={settings.homepage.secondaryAction || ''} onChange={(event) => change('homepage','secondaryAction',event.target.value)} /></label><label className="admin-field"><span>About heading</span><input value={settings.homepage.aboutHeading || ''} onChange={(event) => change('homepage','aboutHeading',event.target.value)} /></label><label className="admin-field"><span>About accent</span><input value={settings.homepage.aboutAccent || ''} onChange={(event) => change('homepage','aboutAccent',event.target.value)} /></label><label className="admin-field full-field"><span>About description</span><textarea rows={4} value={settings.homepage.aboutBody || ''} onChange={(event) => change('homepage','aboutBody',event.target.value)} /></label><label className="admin-field"><span>Closing heading</span><input value={settings.homepage.closingHeading || ''} onChange={(event) => change('homepage','closingHeading',event.target.value)} /></label></div><div className="approach-settings"><h3>Approach steps</h3>{(settings.homepage.processSteps || []).map((step, index) => <div className="settings-grid" key={index}><label className="admin-field"><span>Step {index + 1} title</span><input value={step.title} onChange={(event) => { const processSteps = [...settings.homepage.processSteps]; processSteps[index] = { ...step, title: event.target.value }; change('homepage','processSteps',processSteps); }} /></label><label className="admin-field"><span>Step {index + 1} description</span><input value={step.copy} onChange={(event) => { const processSteps = [...settings.homepage.processSteps]; processSteps[index] = { ...step, copy: event.target.value }; change('homepage','processSteps',processSteps); }} /></label></div>)}</div></fieldset>
-    <fieldset className="settings-group"><legend>Search & sharing</legend><div className="settings-grid"><label className="admin-field full-field"><span>Default page title</span><input value={settings.seo.title || ''} onChange={(event) => change('seo','title',event.target.value)} required /></label><label className="admin-field full-field"><span>Default description</span><textarea rows={3} value={settings.seo.description || ''} onChange={(event) => change('seo','description',event.target.value)} /></label><label className="admin-field"><span>Canonical site URL (optional)</span><input type="url" value={settings.seo.canonicalUrl || ''} onChange={(event) => change('seo','canonicalUrl',event.target.value)} placeholder="https://your-domain.example" /></label><label className="admin-field"><span>Social image URL (optional)</span><input value={settings.seo.socialImage || ''} onChange={(event) => change('seo','socialImage',event.target.value)} /></label></div></fieldset>
-    <fieldset className="settings-group"><legend>Assistant & privacy</legend><label className="admin-toggle"><input type="checkbox" checked={Boolean(settings.features.chatbotEnabled)} onChange={(event) => change('features','chatbotEnabled',event.target.checked)} /><span>Enable the FAQ site assistant</span></label><label className="admin-field"><span>Assistant welcome</span><input value={settings.features.chatbotWelcome || ''} onChange={(event) => change('features','chatbotWelcome',event.target.value)} /></label><label className="admin-field"><span>Privacy notice title</span><input value={settings.privacy.title || ''} onChange={(event) => change('privacy','title',event.target.value)} required /></label><label className="admin-field"><span>Privacy notice content</span><textarea rows={7} value={settings.privacy.body || ''} onChange={(event) => change('privacy','body',event.target.value)} required /></label></fieldset>
+  async function uploadFile(file, { kind, types, field, setUploading, success }) {
+    if (!file) return;
+    if (!types.includes(file.type)) { setNotice(kind === 'cv' ? 'Choose a PDF file for your CV.' : 'Choose a PNG, JPG or WebP image.'); return; }
+    if (file.size > 5 * 1024 * 1024) { setNotice('That file is larger than 5 MB. Choose a smaller file.'); return; }
+    setUploading(true); setNotice('');
+    const data = new FormData(); data.set('image', file);
+    try {
+      const result = await adminRequest('/uploads', { method: 'POST', body: data, csrfToken });
+      change('profile', field, result.url);
+      setNotice(success);
+    } catch (error) { setNotice(error.message); }
+    finally { setUploading(false); }
+  }
+  const uploadCv = (file) => uploadFile(file, { kind: 'cv', types: ['application/pdf'], field: 'resumeUrl', setUploading: setCvUploading, success: 'CV uploaded. Save site settings to publish it.' });
+  const uploadPortrait = (file) => uploadFile(file, { kind: 'image', types: ['image/png', 'image/jpeg', 'image/webp'], field: 'photoUrl', setUploading: setPortraitUploading, success: 'Portrait uploaded. Save site settings to publish it.' });
+  const settingsTabStrip = <div className="settings-tabs" role="tablist" aria-label="Settings sections">{settingsTabs.map(([key, label, hint, icon]) => <button key={key} type="button" role="tab" id={`settings-tab-${key}`} aria-selected={settingsTab === key} aria-controls={`settings-panel-${key}`} className={settingsTab === key ? 'active' : ''} onClick={() => setSettingsTab(key)}><span className="settings-tab-icon"><AdminIcon name={icon} /></span><span><strong>{label}</strong><small>{hint}</small></span></button>)}</div>;
+  const savedSocials = settings.profile.socials || [];
+  const socialUrl = (platform) => savedSocials.find((item) => platform.match.test(item.label || ''))?.url || '';
+  function setSocial(platform, url) {
+    const known = socialPlatforms.map((item) => ({ label: item.label, url: item === platform ? url : socialUrl(item) })).filter((item) => item.url.trim());
+    const others = savedSocials.filter((item) => !socialPlatforms.some((entry) => entry.match.test(item.label || '')));
+    change('profile', 'socials', [...known, ...others]);
+  }
+  async function save(event) { event.preventDefault(); setBusy(true); setNotice(''); try { const body = { ...settings, profile: { ...settings.profile, socials: (settings.profile.socials || []).map((item) => ({ ...item, url: normalizeLink(item.url) })).filter((item) => item.url) } }; const result = await adminRequest('/settings', { method: 'PUT', body, csrfToken }); setSettings(result); setNotice('Settings saved.'); } catch (error) { setNotice(error.message); } finally { setBusy(false); } }
+  return <section className="admin-section"><div className="admin-section-heading"><div><p className="admin-kicker">{isAccountTab ? 'YOUR ADMIN ACCOUNT' : 'PUBLIC PROFILE & SITE COPY'}</p><h1>{settingsTab === 'security' ? 'Security' : settingsTab === 'account' ? 'Your account' : 'Site settings'}</h1><p>{settingsTab === 'security' ? 'Two-factor authentication, sign-in history, signed-in devices and admin activity.' : settingsTab === 'account' ? 'Your private admin profile. Nothing here is shown on the public site.' : 'Update public details. Leave email, location, and social links empty until you have real values to publish.'}</p></div></div>{settingsTabStrip}{settingsTab === 'account' && <AccountPanel user={user} csrfToken={csrfToken} onUserChange={onUserChange} />}{settingsTab === 'security' && <SecurityPanel user={user} csrfToken={csrfToken} onUserChange={onUserChange} />}<form className="settings-form" hidden={isAccountTab} onSubmit={save} onInvalidCapture={(event) => { const group = (event.target as HTMLElement).closest('fieldset[data-tab]') as HTMLElement | null; if (group?.dataset.tab && group.dataset.tab !== settingsTab) { setSettingsTab(group.dataset.tab); setNotice(`Fill in the required field in ${settingsTabs.find(([key]) => key === group.dataset.tab)?.[1] || 'this section'}, then save again.`); } }}>
+    <fieldset className="settings-group" data-tab="profile" id="settings-panel-profile" role="tabpanel" aria-labelledby="settings-tab-profile" hidden={settingsTab !== 'profile'}><legend>Profile</legend><div className="settings-grid"><label className="admin-field"><span>Brand name</span><input value={settings.profile.brandName || ''} onChange={(event) => change('profile','brandName',event.target.value)} required /></label><label className="admin-field"><span>Owner name (optional)</span><input value={settings.profile.ownerName || ''} onChange={(event) => change('profile','ownerName',event.target.value)} /></label><label className="admin-field"><span>Professional roles</span><input value={settings.profile.role || ''} onChange={(event) => change('profile','role',event.target.value)} /></label><label className="admin-field"><span>Contact email (optional)</span><input type="email" value={settings.profile.email || ''} onChange={(event) => change('profile','email',event.target.value)} /></label><label className="admin-field"><span>Location (optional)</span><input value={settings.profile.location || ''} onChange={(event) => change('profile','location',event.target.value)} /></label><div className="admin-field full-field"><span>Résumé / CV <em>optional</em></span>{settings.profile.resumeUrl
+      ? <div className="upload-file-card"><span className="upload-file-icon">PDF</span><span className="upload-file-copy"><strong>{settings.profile.resumeUrl.startsWith('/uploads/') ? 'CV uploaded' : 'CV linked'}</strong><small>Visitors get a Download CV button in your Résumé section.</small></span><span className="upload-file-actions"><a className="admin-quiet" href={settings.profile.resumeUrl} target="_blank" rel="noreferrer">View</a><label className="admin-quiet upload-replace">{cvUploading ? 'Uploading…' : 'Replace'}<input type="file" accept="application/pdf" disabled={cvUploading} onChange={(event) => { const file = event.target.files?.[0]; if (file) void uploadCv(file); event.target.value = ''; }} /></label><button type="button" className="admin-quiet danger" onClick={() => change('profile', 'resumeUrl', '')}>Remove</button></span></div>
+      : <UploadDropzone accept="application/pdf" busy={cvUploading} onFile={(file) => void uploadCv(file)} title="Upload your CV" hint="Drag a PDF here, or browse · up to 5 MB" icon={<AdminIcon name="posts" />} />}</div><div className="admin-field full-field"><span>Portrait photo <em>optional</em></span>{settings.profile.photoUrl
+      ? <div className="upload-file-card is-image"><img className="upload-file-thumb" src={settings.profile.photoUrl} alt="Current portrait" /><span className="upload-file-copy"><strong>Portrait uploaded</strong><small>Shown in the hero section of your homepage.</small></span><span className="upload-file-actions"><label className="admin-quiet upload-replace">{portraitUploading ? 'Uploading…' : 'Replace'}<input type="file" accept="image/png,image/jpeg,image/webp" disabled={portraitUploading} onChange={(event) => { const file = event.target.files?.[0]; if (file) void uploadPortrait(file); event.target.value = ''; }} /></label><button type="button" className="admin-quiet danger" onClick={() => change('profile', 'photoUrl', '')}>Remove</button></span></div>
+      : <UploadDropzone accept="image/png,image/jpeg,image/webp" busy={portraitUploading} onFile={(file) => void uploadPortrait(file)} title="Upload a portrait" hint="PNG with a transparent background works best · up to 5 MB. Without one, the default portrait is shown." icon={<AdminIcon name="testimonials" />} />}</div><label className="admin-field full-field"><span>Bio</span><textarea rows={4} value={settings.profile.bio || ''} onChange={(event) => change('profile','bio',event.target.value)} /></label><div className="admin-field full-field"><span>Social profiles <em>optional</em></span><div className="social-fields">{socialPlatforms.map((platform) => { const value = socialUrl(platform); const mismatch = Boolean(value.trim()) && !linkMatchesPlatform(platform, value); return <div className={`social-field${value ? ' has-value' : ''}${mismatch ? ' is-warn' : ''}`} key={platform.key}>
+      <span className={`social-field-icon is-${platform.key}`}>{platform.icon}</span>
+      <span className="social-field-body"><label htmlFor={`social-${platform.key}`}>{platform.label}</label><input id={`social-${platform.key}`} type="text" inputMode="url" autoComplete="off" spellCheck={false} value={value} placeholder={platform.placeholder} onChange={(event) => setSocial(platform, event.target.value)} onBlur={(event) => setSocial(platform, normalizeLink(event.target.value))} />{mismatch && <small className="social-field-warn">This doesn't look like a {platform.label} link.</small>}</span>
+      {value && <button type="button" className="social-field-clear" aria-label={`Remove ${platform.label} link`} onClick={() => setSocial(platform, '')}>×</button>}
+    </div>; })}</div><small>Paste your profile link. Only filled-in profiles appear on your site.</small></div></div></fieldset>
+    <fieldset className="settings-group" data-tab="homepage" id="settings-panel-homepage" role="tabpanel" aria-labelledby="settings-tab-homepage" hidden={settingsTab !== 'homepage'}><legend>Homepage</legend><div className="settings-grid"><label className="admin-field"><span>Eyebrow</span><input value={settings.homepage.eyebrow || ''} onChange={(event) => change('homepage','eyebrow',event.target.value)} /></label><label className="admin-field"><span>Hero heading, line 1</span><input value={settings.homepage.title || ''} onChange={(event) => change('homepage','title',event.target.value)} required /></label><label className="admin-field"><span>Hero heading, line 2</span><input value={settings.homepage.titleAccent || ''} onChange={(event) => change('homepage','titleAccent',event.target.value)} /></label><label className="admin-field full-field"><span>Hero description</span><textarea rows={3} value={settings.homepage.description || ''} onChange={(event) => change('homepage','description',event.target.value)} required /></label><label className="admin-field"><span>Primary CTA</span><input value={settings.homepage.primaryAction || ''} onChange={(event) => change('homepage','primaryAction',event.target.value)} /></label><label className="admin-field"><span>Secondary CTA</span><input value={settings.homepage.secondaryAction || ''} onChange={(event) => change('homepage','secondaryAction',event.target.value)} /></label><label className="admin-field"><span>About heading</span><input value={settings.homepage.aboutHeading || ''} onChange={(event) => change('homepage','aboutHeading',event.target.value)} /></label><label className="admin-field"><span>About accent</span><input value={settings.homepage.aboutAccent || ''} onChange={(event) => change('homepage','aboutAccent',event.target.value)} /></label><label className="admin-field full-field"><span>About description</span><textarea rows={4} value={settings.homepage.aboutBody || ''} onChange={(event) => change('homepage','aboutBody',event.target.value)} /></label><label className="admin-field"><span>Closing heading</span><input value={settings.homepage.closingHeading || ''} onChange={(event) => change('homepage','closingHeading',event.target.value)} /></label></div><div className="approach-settings"><h3>Approach steps</h3>{(settings.homepage.processSteps || []).map((step, index) => <div className="settings-grid" key={index}><label className="admin-field"><span>Step {index + 1} title</span><input value={step.title} onChange={(event) => { const processSteps = [...settings.homepage.processSteps]; processSteps[index] = { ...step, title: event.target.value }; change('homepage','processSteps',processSteps); }} /></label><label className="admin-field"><span>Step {index + 1} description</span><input value={step.copy} onChange={(event) => { const processSteps = [...settings.homepage.processSteps]; processSteps[index] = { ...step, copy: event.target.value }; change('homepage','processSteps',processSteps); }} /></label></div>)}</div></fieldset>
+    <fieldset className="settings-group" data-tab="seo" id="settings-panel-seo" role="tabpanel" aria-labelledby="settings-tab-seo" hidden={settingsTab !== 'seo'}><legend>Search & sharing</legend><div className="settings-grid"><label className="admin-field full-field"><span>Default page title</span><input value={settings.seo.title || ''} onChange={(event) => change('seo','title',event.target.value)} required /></label><label className="admin-field full-field"><span>Default description</span><textarea rows={3} value={settings.seo.description || ''} onChange={(event) => change('seo','description',event.target.value)} /></label><label className="admin-field"><span>Canonical site URL (optional)</span><input type="url" value={settings.seo.canonicalUrl || ''} onChange={(event) => change('seo','canonicalUrl',event.target.value)} placeholder="https://your-domain.example" /></label><label className="admin-field"><span>Social image URL (optional)</span><input value={settings.seo.socialImage || ''} onChange={(event) => change('seo','socialImage',event.target.value)} /></label></div></fieldset>
+    <fieldset className="settings-group" data-tab="assistant" id="settings-panel-assistant" role="tabpanel" aria-labelledby="settings-tab-assistant" hidden={settingsTab !== 'assistant'}><legend>Assistant & privacy</legend><label className="admin-toggle"><input type="checkbox" checked={Boolean(settings.features.chatbotEnabled)} onChange={(event) => change('features','chatbotEnabled',event.target.checked)} /><span>Enable the FAQ site assistant</span></label><label className="admin-field"><span>Assistant welcome</span><input value={settings.features.chatbotWelcome || ''} onChange={(event) => change('features','chatbotWelcome',event.target.value)} /></label><label className="admin-field"><span>Privacy notice title</span><input value={settings.privacy.title || ''} onChange={(event) => change('privacy','title',event.target.value)} required /></label><label className="admin-field"><span>Privacy notice content</span><textarea rows={7} value={settings.privacy.body || ''} onChange={(event) => change('privacy','body',event.target.value)} required /></label></fieldset>
     <div className="settings-submit"><AdminActionButton className="admin-primary" type="submit" loading={busy} loadingLabel="Saving settings…">Save site settings</AdminActionButton>{notice && <p className="admin-notice" role="status">{notice}</p>}</div>
   </form></section>;
 }
 
-function ActivityPanel() {
-  const [items, setItems] = useState(null); const [error, setError] = useState('');
-  useEffect(() => { adminRequest('/resources/activity').then(setItems).catch((reason) => setError(reason.message)); }, []);
-  return <section className="admin-section"><div className="admin-section-heading"><div><p className="admin-kicker">ADMIN ACTIONS</p><h1>Activity log</h1><p>Recent content edits and sign-in activity. Passwords and inquiry content are never written here.</p></div></div>{error && <p className="admin-notice error">{error}</p>}<div className="admin-card activity-list">{error ? <p className="admin-muted">Activity could not be loaded.</p> : !items ? <AdminLoadingState label="Loading activity" variant="rows" count={5} /> : items.length ? items.map((item) => <div className="activity-row" key={item.id}><span>{item.action.replace('_',' ')}</span><strong>{item.summary}</strong><time>{prettyDate(item.createdAt)}</time></div>) : <p className="admin-muted">No admin actions yet.</p>}</div></section>;
-}
-
 const ADMIN_SECTION_KEY = 'codec-admin-active-section';
 
-function AdminFrame({ user, csrfToken, onLogout }) {
+function AdminFrame({ user, csrfToken, onLogout, onUserChange }) {
   const [section, setSection] = useState(() => {
     try {
       const saved = window.localStorage.getItem(ADMIN_SECTION_KEY);
@@ -866,7 +1099,23 @@ function AdminFrame({ user, csrfToken, onLogout }) {
     } catch { return 'overview'; }
   });
   const [workspaceSearch, setWorkspaceSearch] = useState('');
+  const [settingsTabSignal, setSettingsTabSignal] = useState(0);
   const [logoutBusy, setLogoutBusy] = useState(false);
+  // Light/dark admin theme: the saved choice wins, otherwise follow the system setting.
+  const [adminTheme, setAdminTheme] = useState(() => {
+    try {
+      const saved = window.localStorage.getItem('codec-admin-theme');
+      if (saved === 'dark' || saved === 'light') return saved;
+    } catch { /* Storage can be unavailable; fall back to the system setting. */ }
+    return window.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+  });
+  function toggleAdminTheme() {
+    setAdminTheme((current) => {
+      const next = current === 'dark' ? 'light' : 'dark';
+      try { window.localStorage.setItem('codec-admin-theme', next); } catch { /* Not saved; still applies now. */ }
+      return next;
+    });
+  }
   async function logout() {
     setLogoutBusy(true);
     try { await onLogout(); }
@@ -880,24 +1129,31 @@ function AdminFrame({ user, csrfToken, onLogout }) {
     setWorkspaceSearch('');
     try { window.localStorage.setItem(ADMIN_SECTION_KEY, nextSection); } catch { /* Storage may be disabled. */ }
   }
+  function openSettingsTab(tab) {
+    try { window.localStorage.setItem('codec-admin-settings-tab', tab); } catch { /* still navigates */ }
+    setSettingsTabSignal((value) => value + 1);
+    navigateSection('settings');
+  }
   const matchingSections = workspaceSearch.trim()
     ? sections.filter(([, label]) => label.toLowerCase().includes(workspaceSearch.trim().toLowerCase())).slice(0, 6)
     : [];
   const currentLabel = labels[section] || 'Overview';
-  return <div className="admin-app">
+  return <div className="admin-app" data-admin-theme={adminTheme}>
     <aside className="admin-sidebar">
       <AdminBrand />
       <nav aria-label="Admin sections">{sectionGroups.map(([group, keys]) => <div className="admin-nav-group" key={group}><p className="admin-sidebar-label">{group}</p>{keys.map((key) => { const label = sections.find(([itemKey]) => itemKey === key)?.[1]; return <button className={section === key ? 'active' : ''} type="button" key={key} onClick={() => navigateSection(key)}><AdminIcon name={key} /><span>{label}</span>{key === 'payments' && <i>Off</i>}</button>; })}</div>)}<AdminActionButton className="admin-mobile-signout" type="button" onClick={logout} loading={logoutBusy} loadingLabel="Signing out…"><span aria-hidden="true">↪</span> Sign out</AdminActionButton></nav>
-      <div className="admin-sidebar-bottom"><a href="/" target="_blank" rel="noreferrer"><span>View public site</span><span aria-hidden="true">↗</span></a><div className="admin-sidebar-account"><span className="admin-avatar">{(user.email || 'A').slice(0, 1).toUpperCase()}</span><span className="admin-sidebar-user"><strong>Administrator</strong><small>{user.email}</small></span><AdminActionButton type="button" onClick={logout} loading={logoutBusy} loadingLabel="Signing out…">Sign out</AdminActionButton></div></div>
+      <div className="admin-sidebar-bottom"><a href="/" target="_blank" rel="noreferrer"><span>View public site</span><span aria-hidden="true">↗</span></a><div className="admin-sidebar-account"><AdminAvatar user={user} /><span className="admin-sidebar-user"><strong>{user.displayName || (user.role === 'owner' ? 'Owner' : 'Administrator')}</strong><small>{user.email}</small></span><AdminActionButton type="button" onClick={logout} loading={logoutBusy} loadingLabel="Signing out…">Sign out</AdminActionButton></div></div>
     </aside>
     <div className="admin-main">
       <header className="admin-topbar">
         <div className="admin-mobile-brand"><AdminBrand /></div>
         <div className="admin-topbar-context"><span>CONTENT STUDIO</span><strong>{currentLabel}</strong></div>
         <div className="admin-global-search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.5" /><path d="m16 16 4 4" /></svg><input aria-label="Search admin sections" type="search" value={workspaceSearch} onChange={(event) => setWorkspaceSearch(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter' && matchingSections[0]) navigateSection(matchingSections[0][0]); if (event.key === 'Escape') setWorkspaceSearch(''); }} placeholder={`Search your workspace · ${currentLabel}`} />{workspaceSearch && <div className="admin-search-results" role="listbox" aria-label="Matching admin sections">{matchingSections.length ? matchingSections.map(([key, label]) => <button role="option" aria-selected={section === key} type="button" key={key} onClick={() => navigateSection(key)}><AdminIcon name={key} /><span>{label}</span><small>Open section</small></button>) : <p>No matching sections</p>}</div>}</div>
-        <div className="admin-topbar-actions"><button type="button" className="admin-top-action" aria-label="Open inquiries" title="Inquiries" onClick={() => navigateSection('inquiries')}><AdminIcon name="inquiries" /></button><button type="button" className="admin-top-action" aria-label="Open activity log" title="Activity log" onClick={() => navigateSection('activity')}><AdminIcon name="activity" /></button><span className="admin-topbar-divider" /><span className="admin-user"><span className="admin-avatar">{(user.email || 'A').slice(0, 1).toUpperCase()}</span><span>{user.email}</span></span></div>
+        <div className="admin-topbar-actions"><button type="button" className="admin-top-action admin-theme-toggle" aria-label={adminTheme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'} title={adminTheme === 'dark' ? 'Light mode' : 'Dark mode'} aria-pressed={adminTheme === 'dark'} onClick={toggleAdminTheme}>{adminTheme === 'dark'
+          ? <svg className="admin-icon" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4.2" /><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M5.3 18.7l1.6-1.6M17.1 6.9l1.6-1.6" /></svg>
+          : <svg className="admin-icon" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M20 14.6A8.2 8.2 0 0 1 9.4 4a8.2 8.2 0 1 0 10.6 10.6Z" /></svg>}</button><button type="button" className="admin-top-action" aria-label="Open inquiries" title="Inquiries" onClick={() => navigateSection('inquiries')}><AdminIcon name="inquiries" /></button><button type="button" className="admin-top-action" aria-label="Open activity log" title="Activity log" onClick={() => navigateSection('activity')}><AdminIcon name="activity" /></button><span className="admin-topbar-divider" /><button type="button" className="admin-user" title="Your profile & security" onClick={() => openSettingsTab('account')}><AdminAvatar user={user} /><span className="admin-user-text"><strong>{user.displayName || user.email}</strong><small>{user.role === 'owner' ? 'Owner' : 'Administrator'}{user.twoFactorEnabled ? ' · 2FA on' : ''}</small></span></button></div>
       </header>
-      <main className="admin-content">{section === 'overview' && <OverviewPanel onNavigate={navigateSection} />}{section === 'posts' && <BlogWorkspace csrfToken={csrfToken} />}{['projects','services','testimonials','faqs'].includes(section) && <ContentManager resource={section} csrfToken={csrfToken} />}{section === 'comments' && <BlogCommentsManager csrfToken={csrfToken} />}{section === 'inquiries' && <InquiryManager csrfToken={csrfToken} />}{section === 'chat' && <LiveChatManager csrfToken={csrfToken} />}{section === 'payments' && <PaymentsPanel />}{section === 'settings' && <SettingsPanel csrfToken={csrfToken} />}{section === 'activity' && <ActivityPanel />}{section === 'assistant' && <section className="admin-section"><div className="admin-section-heading"><div><p className="admin-kicker">PUBLISHED SITE INFORMATION</p><h1>Assistant FAQs</h1><p>The assistant uses published services, projects, articles, and these approved answers. Saved conversations can be reviewed in Live chat.</p></div><button className="admin-secondary" type="button" onClick={() => navigateSection('settings')}>Assistant settings</button></div><ContentManager resource="faqs" csrfToken={csrfToken} /></section>}</main>
+      <main className="admin-content">{section === 'overview' && <OverviewPanel onNavigate={navigateSection} user={user} />}{section === 'posts' && <BlogWorkspace csrfToken={csrfToken} />}{['projects','services','testimonials','faqs'].includes(section) && <ContentManager resource={section} csrfToken={csrfToken} />}{section === 'comments' && <BlogCommentsManager csrfToken={csrfToken} />}{section === 'inquiries' && <InquiryManager csrfToken={csrfToken} />}{section === 'chat' && <LiveChatManager csrfToken={csrfToken} />}{section === 'payments' && <PaymentsPanel />}{section === 'settings' && <SettingsPanel key={settingsTabSignal} csrfToken={csrfToken} user={user} onUserChange={onUserChange} />}{section === 'activity' && <ActivityLogPage onOpenSecurity={() => openSettingsTab('security')} />}{section === 'assistant' && <section className="admin-section"><div className="admin-section-heading"><div><p className="admin-kicker">PUBLISHED SITE INFORMATION</p><h1>Assistant FAQs</h1><p>The assistant knows every published page, service, project, article and these approved answers. Test it below; saved visitor conversations are in Live chat.</p></div><button className="admin-secondary" type="button" onClick={() => navigateSection('settings')}>Assistant settings</button></div><AssistantLab csrfToken={csrfToken} /><ContentManager resource="faqs" csrfToken={csrfToken} /></section>}</main>
       <footer className="admin-footer"><span><strong>codecSTUDIO</strong><small>Content Studio</small></span><span>Private workspace <i aria-hidden="true">·</i> <a href="/" target="_blank" rel="noreferrer">View public site ↗</a></span></footer>
     </div>
   </div>;
@@ -926,14 +1182,21 @@ export default function AdminApp() {
 
   async function login(email, password) {
     const result = await adminRequest('/auth/login', { method: 'POST', body: { email, password } });
+    if (result.twoFactorRequired) return { challenge: result.challenge };
+    setAuth({ state: 'ready', hasAdmin: true, user: result.user, csrfToken: result.csrfToken });
+    return null;
+  }
+  async function verifyLogin(challenge, code, recovery) {
+    const result = await adminRequest('/auth/login/verify', { method: 'POST', body: { challenge, code, recovery } });
     setAuth({ state: 'ready', hasAdmin: true, user: result.user, csrfToken: result.csrfToken });
   }
+  const updateUser = (next) => setAuth((current) => ({ ...current, user: { ...current.user, ...next } }));
   async function logout() {
     try { await adminRequest('/auth/logout', { method: 'POST', csrfToken: auth.csrfToken }); } finally { setAuth({ state: 'login', hasAdmin: true, user: null, csrfToken: '' }); }
   }
 
   if (auth.state === 'loading') return <main className="admin-loading admin-auth-loading"><AdminBrand /><AdminSpinner label="Opening admin area" size="large" /><span className="sr-only">Opening the admin area…</span><AdminLoadingState label="Preparing admin workspace" variant="panel" count={3} /></main>;
   if (auth.state === 'error') return <main className="admin-loading"><p>The admin service could not be reached. Start the local API and try again.</p><button type="button" className="admin-secondary" onClick={() => window.location.reload()}>Retry</button></main>;
-  if (auth.state === 'login') return <AdminLogin hasAdmin={auth.hasAdmin} onLogin={login} />;
-  return <AdminFrame user={auth.user} csrfToken={auth.csrfToken} onLogout={logout} />;
+  if (auth.state === 'login') return <AdminLogin hasAdmin={auth.hasAdmin} onLogin={login} onVerify={verifyLogin} />;
+  return <AdminFrame user={auth.user} csrfToken={auth.csrfToken} onLogout={logout} onUserChange={updateUser} />;
 }

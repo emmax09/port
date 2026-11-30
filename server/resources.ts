@@ -52,6 +52,13 @@ const optionalUrl = (value, label) => {
   if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) throw new HttpError(400, `${label} must use http or https.`);
   return url.toString();
 };
+// A CV link: an uploaded PDF or any http(s) URL (Google Drive, Dropbox, …).
+const documentValue = (value, label) => {
+  const text = optionalText(value, label, 500);
+  if (!text) return '';
+  if (/^\/uploads\/[a-f0-9-]+\.pdf$/i.test(text)) return text;
+  return optionalUrl(text, label);
+};
 const imageValue = (value, label) => {
   const text = optionalText(value, label, 500);
   if (!text) return '';
@@ -63,13 +70,13 @@ const imageList = (value, label) => listValue(value, label, 30).map((item) => im
 const blockText = (value, label, max) => optionalText(value, label, max);
 const blockStyleValue = (value) => {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
-  const style = {};
+  const style: Record<string, string | number> = {};
   for (const key of ['color', 'backgroundColor']) {
     if (value[key] == null || value[key] === '') continue;
     if (typeof value[key] !== 'string' || !/^#[0-9a-f]{6}$/i.test(value[key])) throw new HttpError(400, 'Block colors must be six-digit hex values.');
     style[key] = value[key].toLowerCase();
   }
-  for (const [key, min, max] of [['fontSize', 10, 72], ['padding', 0, 100], ['marginTop', 0, 140], ['marginBottom', 0, 140]]) {
+  for (const [key, min, max] of <[string, number, number][]>[['fontSize', 10, 72], ['padding', 0, 100], ['marginTop', 0, 140], ['marginBottom', 0, 140]]) {
     if (value[key] == null || value[key] === '') continue;
     const number = Number(value[key]);
     if (!Number.isInteger(number) || number < min || number > max) throw new HttpError(400, `Block ${key} must be between ${min} and ${max}.`);
@@ -305,6 +312,32 @@ export function archiveResource(resource, id, actorId) {
   return definition.mapper(one(`SELECT * FROM ${definition.table} WHERE id = ?`, [id]));
 }
 
+const recordName = (resource, row) => String(row?.title || row?.question || row?.author || 'item').slice(0, 120);
+
+// Permanent removal. A snapshot is kept in content_revisions so an accidental delete can still be recovered by hand.
+export function deleteResource(resource, id, actorId) {
+  const definition = resourceTables[resource];
+  if (!definition) throw new HttpError(404, 'That item cannot be deleted.');
+  const current = one(`SELECT * FROM ${definition.table} WHERE id = ?`, [id]);
+  if (!current) throw new HttpError(404, 'This item no longer exists.');
+  transaction(() => {
+    saveRevision(resource, current);
+    if (resource === 'posts') run('DELETE FROM blog_comments WHERE post_id = ?', [id]);
+    run(`DELETE FROM ${definition.table} WHERE id = ?`, [id]);
+    logActivity(actorId, 'deleted', resource, id, `Deleted ${resource === 'projects' ? 'project' : resource} “${recordName(resource, current)}”`);
+  });
+  return { ok: true, id };
+}
+
+export function duplicateProject(id, actorId) {
+  const source = one('SELECT * FROM projects WHERE id = ?', [id]);
+  if (!source) throw new HttpError(404, 'This project no longer exists.');
+  const item = mapProject(source);
+  let slug = `${source.slug}-copy`;
+  for (let n = 2; one('SELECT id FROM projects WHERE slug = ?', [slug]); n += 1) slug = `${source.slug}-copy-${n}`;
+  return saveResource('projects', null, { ...item, id: undefined, title: `${item.title} (copy)`.slice(0, 180), slug, status: 'draft', featured: false }, actorId);
+}
+
 export function updateSettings(input, actorId) {
   if (!input || typeof input !== 'object' || Array.isArray(input)) throw new HttpError(400, 'Settings must be an object.');
   const existing = getAllSettings();
@@ -331,7 +364,7 @@ export function updateSettings(input, actorId) {
     brandName: requiredText(profile.brandName || 'codecSTUDIO', 'Brand name', 100),
     ownerName: optionalText(profile.ownerName, 'Owner name', 160), role: optionalText(profile.role, 'Professional role', 240),
     bio: optionalText(profile.bio, 'Bio', 4000), location: optionalText(profile.location, 'Location', 160), email,
-    socials, resumeUrl: optionalUrl(profile.resumeUrl, 'Résumé URL'), photoUrl: imageValue(profile.photoUrl, 'Portrait image'),
+    socials, resumeUrl: documentValue(profile.resumeUrl, 'Résumé URL'), photoUrl: imageValue(profile.photoUrl, 'Portrait image'),
   };
   const processSteps = Array.isArray(homepage.processSteps) ? homepage.processSteps.slice(0, 4).map((step) => ({
     title: requiredText(step?.title, 'Approach step title', 120),
