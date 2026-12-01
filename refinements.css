@@ -1442,3 +1442,26 @@ html.motion-ready #root .portfolio-app :is(.project-card, .post-card, .journal-p
 /* Arrows and marks are drawn as plain text symbols, never swapped for a phone's colour emoji. */
 html { font-variant-emoji: text; }
 #root .portfolio-app .arrow-glyph { display: inline-block; flex: none; width: 1em; height: 1em; vertical-align: -.12em; fill: none; stroke: currentColor; }
+
+/* =====================================================================
+   In-between window sizes (a laptop window dragged narrower, small laptops, tablets on their side)
+   ===================================================================== */
+/* Navigation: six links need tighter spacing before the layout switches to the menu button. */
+@media (min-width: 1041px) and (max-width: 1160px) { #root .portfolio-app .site-nav { gap: 20px; font-size: 14px; } #root .portfolio-app .nav-actions { margin-left: 20px; } }
+@media (min-width: 1161px) and (max-width: 1300px) { #root .portfolio-app .site-nav { gap: 28px; } #root .portfolio-app .nav-actions { margin-left: 24px; } }
+@media (min-width: 1301px) and (max-width: 1460px) { #root .portfolio-app .site-nav { gap: 38px; } }
+
+/* Hero, two columns: the buttons stay inside the text column (the third drops to its own row)
+   instead of running across the centre line, and the paragraph is not stretched into gaps. */
+@media (min-width: 1041px) and (max-width: 1420px) {
+  #root .portfolio-app .hero .hero-cta-row { flex-wrap: wrap; max-width: 100%; }
+  #root .portfolio-app .hero .hero-cta-row > * { flex: 0 0 auto; }
+  #root .portfolio-app .hero .hero-summary { text-align: left; hyphens: manual; -webkit-hyphens: manual; }
+  #root .portfolio-app .hero .hero-copy { min-width: 0; }
+}
+/* Hero, stacked and centred: the typed role line and the paragraph follow the centred heading. */
+@media (min-width: 761px) and (max-width: 1040px) {
+  #root .portfolio-app .hero .hero-role.hero-role-typed { justify-content: center; align-self: center; margin-inline: auto; text-align: center; }
+  #root .portfolio-app .hero .hero-summary { text-align: center; hyphens: manual; -webkit-hyphens: manual; }
+  #root .portfolio-app .hero .hero-cta-row { flex-wrap: wrap; justify-content: center; }
+}
