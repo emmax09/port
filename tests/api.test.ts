@@ -927,3 +927,17 @@ test('auto-blog: the MCP connection needs a key, checks every article, publishes
   await write('delete', '/api/admin/autoblog/token').expect(200);
   await rpc(key, { jsonrpc: '2.0', id: 99, method: 'tools/list' }).expect(401);
 });
+
+test('auto-blog scripts are HTTP clients only: they never start the app or open the database', async () => {
+  const { readFileSync } = await import('node:fs');
+  for (const file of ['scripts/autoblog-run.sh', 'scripts/autoblog-setup.sh', 'scripts/autoblog-lib.sh']) {
+    // Comments explain what the scripts must not do, so only the commands themselves are checked.
+    const commands = readFileSync(file, 'utf8').split('\n').filter((line) => !line.trim().startsWith('#')).join('\n');
+    for (const forbidden of [/\bnpm (run )?(start|dev|preview)\b/, /\btsx\b/, /server\/index/, /\bnode\b/, /sqlite/i, /DATABASE_PATH/, /\bdocker\b/, /\bpm2\b/, /\bsudo\b/, /\bsystemctl\b/, /\bnginx\b/i]) {
+      assert.ok(!forbidden.test(commands), `${file} must not contain ${forbidden}`);
+    }
+  }
+  // The pre-flight check is read-only: it must not open the database or create anything.
+  const preflight = readFileSync('scripts/preflight.ts', 'utf8');
+  for (const forbidden of [/server\/db/, /initializeDatabase/, /mkdirSync/, /writeFileSync/, /rmSync|unlinkSync/]) assert.ok(!forbidden.test(preflight), `scripts/preflight.ts must not contain ${forbidden}`);
+});
