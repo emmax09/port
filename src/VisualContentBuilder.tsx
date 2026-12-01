@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { adminRequest } from './api.ts';
 import { InlineRichText, RichTextField } from './RichText.tsx';
 import { AdminActionButton, AdminSpinner } from './AdminUI.tsx';
+import { adjustImages } from './ImageAdjust.tsx';
 
 const blockTypes = [
   ['heading', 'Heading', 'Aa'], ['text', 'Text', '¶'], ['image', 'Image', '▧'],
@@ -324,7 +325,8 @@ function VisualContentBuilder({ resource, items, loading, opening, openingLabel 
     setBlocks(next);
   }
   async function uploadForBlock(fileList, target) {
-    const files = Array.from(fileList || []);
+    // Each picture opens in the adjust panel first (zoom, reposition, crop, rotate).
+    const files = await adjustImages(Array.from(fileList || []) as File[], { purpose: target === 'coverImage' ? 'cover image' : target === 'gallery' ? 'gallery image' : 'image' });
     if (!files.length) return;
     setUploading(true);
     try {

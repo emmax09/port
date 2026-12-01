@@ -34,7 +34,9 @@ export function useSiteInteractions(key: unknown) {
     const ring = cursor.querySelector<HTMLElement>('.site-cursor-ring');
     const dot = cursor.querySelector<HTMLElement>('.site-cursor-dot');
     const label = cursor.querySelector<HTMLElement>('.site-cursor-label');
-    document.documentElement.classList.add('has-custom-cursor');
+    // The normal pointer is hidden only while the custom one is really on screen (see show/hide below),
+    // so a stalled or missing custom cursor can never leave the visitor with no pointer at all.
+    const html = document.documentElement;
 
     let mouseX = -100; let mouseY = -100; let ringX = -100; let ringY = -100;
     let visible = false; let frame = 0;
@@ -104,9 +106,24 @@ export function useSiteInteractions(key: unknown) {
     };
     const schedule = () => { if (!frame) frame = window.requestAnimationFrame(render); };
 
+    const show = () => {
+      // If the page was redrawn and the cursor element was dropped, put it back.
+      if (!cursor.isConnected) (document.querySelector<HTMLElement>('.portfolio-app') || root).appendChild(cursor);
+      visible = true; ringX = mouseX; ringY = mouseY;
+      cursor.classList.add('is-visible'); html.classList.add('has-custom-cursor');
+    };
+    const hide = () => {
+      visible = false;
+      cursor.classList.remove('is-visible', 'is-pressed'); html.classList.remove('has-custom-cursor');
+      // A frame requested before the tab was put to sleep may never run: forget it so drawing can restart.
+      if (frame) { window.cancelAnimationFrame(frame); frame = 0; }
+      resetTilt(); resetMagnet();
+    };
     const onMove = (event: MouseEvent) => {
       mouseX = event.clientX; mouseY = event.clientY;
-      if (!visible) { visible = true; ringX = mouseX; ringY = mouseY; cursor.classList.add('is-visible'); }
+      if (!visible || !cursor.isConnected) show();
+      // The dot follows the mouse directly, so it stays right even if animation frames are held back.
+      if (dot) dot.style.transform = `translate3d(${mouseX}px, ${mouseY}px, 0)`;
       const target = event.target as Element | null;
       setState(target);
       applyTilt(target);
@@ -115,9 +132,11 @@ export function useSiteInteractions(key: unknown) {
     };
     const onLeave = (event: MouseEvent) => {
       if (event.relatedTarget) return;
-      visible = false; cursor.classList.remove('is-visible');
-      resetTilt(); resetMagnet();
+      hide();
     };
+    // Leaving the tab, the window or a sleeping laptop: hand the pointer back until the mouse moves again.
+    const onAway = () => hide();
+    const onVisibility = () => { if (document.visibilityState !== 'visible') hide(); else if (frame) { window.cancelAnimationFrame(frame); frame = 0; } };
     const onDown = () => cursor.classList.add('is-pressed');
     const onUp = () => cursor.classList.remove('is-pressed');
 
@@ -153,6 +172,10 @@ export function useSiteInteractions(key: unknown) {
     document.addEventListener('mousedown', onDown);
     document.addEventListener('mouseup', onUp);
     window.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('blur', onAway);
+    window.addEventListener('pagehide', onAway);
+    window.addEventListener('pageshow', onAway);
+    document.addEventListener('visibilitychange', onVisibility);
 
     return () => {
       document.removeEventListener('mousemove', onMove);
@@ -160,6 +183,10 @@ export function useSiteInteractions(key: unknown) {
       document.removeEventListener('mousedown', onDown);
       document.removeEventListener('mouseup', onUp);
       window.removeEventListener('scroll', onScroll);
+      window.removeEventListener('blur', onAway);
+      window.removeEventListener('pagehide', onAway);
+      window.removeEventListener('pageshow', onAway);
+      document.removeEventListener('visibilitychange', onVisibility);
       if (frame) window.cancelAnimationFrame(frame);
       if (blurFrame) window.cancelAnimationFrame(blurFrame);
       resetTilt(); resetMagnet();

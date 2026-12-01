@@ -725,7 +725,7 @@ export function sanitizeModelAnswer(text, kb = getKnowledgeBase()) {
 export function buildModelContext(message, history, kb = getKnowledgeBase()) {
   const catalog = [
     `Brand: ${kb.brand}. Owner: ${kb.owner}. Roles: ${kb.profile.role || 'web developer'}.${kb.profile.location ? ` Location: ${kb.profile.location}.` : ''}${kb.profile.email ? ` Email: ${kb.profile.email}.` : ''}`,
-    `Site pages: / (home, with the Services section at /#services), /projects, /about, /blog, /contact, /#pricing, /#resume.${kb.profile.resumeUrl ? ` CV download: ${kb.profile.resumeUrl}.` : ''}`,
+    `Site pages: / (home, with the Services section at /#services), /projects, /about, /blog, /contact, /book (schedule a free video call), /#pricing, /#resume.${kb.profile.resumeUrl ? ` CV download: ${kb.profile.resumeUrl}.` : ''}`,
     `SERVICES (${kb.services.length}):\n${kb.services.map((item) => `- ${item.title} (/#services)${item.available === false ? ' [unavailable]' : ''}: ${sentences(item.summary || item.description, 220)}`).join('\n')}`,
     `PROJECTS (${kb.projects.length}, newest first):\n${[...kb.projects].sort((a, b) => Date.parse(b.publishedAt || '') - Date.parse(a.publishedAt || '')).map((item) => `- ${item.title} (/projects/${item.slug})${item.clientApproved && item.clientLabel ? ` · client ${item.clientLabel}` : ''} · ${item.projectType || ''} · tech: ${(item.technologies || []).join(', ')} · ${sentences(item.summary, 200)}`).join('\n')}`,
     kb.posts.length ? `ARTICLES:\n${kb.posts.map((item) => `- ${item.title} (/blog/${item.slug}): ${sentences(item.excerpt, 160)}`).join('\n')}` : '',

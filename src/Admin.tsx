@@ -1,20 +1,26 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { adminRequest, prettyDate } from './api.ts';
 import VisualContentBuilder from './VisualContentBuilder.tsx';
-import { AdminActionButton, AdminLoadingState, AdminSpinner } from './AdminUI.tsx';
+import { AdminActionButton, AdminLoadingState, AdminSectionBoundary, AdminSpinner } from './AdminUI.tsx';
 import { ProcessOverlay, useProcess } from './ProcessOverlay.tsx';
 import { NotificationBell, NotificationsPage, NotificationToasts, useNotificationFeed } from './AdminNotifications.tsx';
 import { AccountPanel, ActivityLogPage, AdminAvatar, AssistantLab, SecurityPanel } from './AdminSecurity.tsx';
+import { SeoCenter } from './AdminSeo.tsx';
+import { LeadsCenter } from './AdminLeads.tsx';
+import { AutoblogCenter } from './AdminAutoblog.tsx';
+import { BookingsCenter } from './AdminBookings.tsx';
+import { ImageAdjustHost, adjustImage } from './ImageAdjust.tsx';
 import '../admin-theme.css';
 
 const sections = [
   ['overview', 'Overview'], ['notifications', 'Notifications'], ['projects', 'Projects'], ['posts', 'Blog'], ['comments', 'Comments'], ['services', 'Services'],
-  ['testimonials', 'Testimonials'], ['inquiries', 'Inquiries'], ['chat', 'Live chat'], ['payments', 'Payments'],
+  ['testimonials', 'Testimonials'], ['seo', 'SEO'], ['leads', 'Leads'], ['bookings', 'Bookings'], ['autoblog', 'Auto-blog'], ['inquiries', 'Inquiries'], ['chat', 'Live chat'], ['payments', 'Payments'],
   ['assistant', 'Assistant FAQs'], ['settings', 'Site settings'], ['activity', 'Activity log'],
 ];
 const sectionGroups: [string, string[]][] = [
   ['OVERVIEW', ['overview', 'notifications']],
   ['CONTENT', ['projects', 'posts', 'services', 'testimonials']],
+  ['GROWTH', ['leads', 'bookings', 'seo', 'autoblog']],
   ['INBOX', ['comments', 'inquiries', 'chat']],
   ['SYSTEM', ['payments', 'assistant', 'settings', 'activity']],
 ];
@@ -31,6 +37,10 @@ const sectionIcons = {
   assistant: <><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6 7 7M17 17l1.4 1.4M18.4 5.6 17 7M7 17l-1.4 1.4" /><circle cx="12" cy="12" r="5" /><path d="M10 12h4M12 10v4" /></>,
   settings: <><path d="M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7Z" /><path d="m19.4 15 .1.1a1.8 1.8 0 0 1-2.5 2.5l-.1-.1a1.8 1.8 0 0 0-3 .9v.2a1.8 1.8 0 0 1-3.6 0v-.2a1.8 1.8 0 0 0-3-.9l-.1.1a1.8 1.8 0 0 1-2.5-2.5l.1-.1a1.8 1.8 0 0 0-.9-3h-.2a1.8 1.8 0 0 1 0-3.6h.2a1.8 1.8 0 0 0 .9-3l-.1-.1a1.8 1.8 0 0 1 2.5-2.5l.1.1a1.8 1.8 0 0 0 3-.9v-.2a1.8 1.8 0 0 1 3.6 0v.2a1.8 1.8 0 0 0 3 .9l.1-.1a1.8 1.8 0 0 1 2.5 2.5l-.1.1a1.8 1.8 0 0 0 .9 3h.2a1.8 1.8 0 0 1 0 3.6h-.2a1.8 1.8 0 0 0-.9 3Z" /></>,
   activity: <><path d="M3 12h4l2.2-6 4.2 12 2.2-6H21" /></>,
+  leads: <><circle cx="9" cy="8.5" r="3.3" /><path d="M2.8 19.5c.7-3.2 3.1-5.2 6.2-5.2s5.500 2 6.200 5.200M16 5.600a3.200 3.200 0 0 1 0 5.800M17.800 14.600c1.800.600 3 2.300 3.500 4.900" /></>,
+  autoblog: <><path d="M4 20h4L19 9l-4-4L4 16v4ZM13.5 6.5l4 4" /><path d="M18.5 15.5v4M16.5 17.5h4" /></>,
+  bookings: <><rect x="3.5" y="5" width="17" height="15.5" rx="2.5" /><path d="M3.5 10h17M8 3v4M16 3v4M8.5 14.5l2.300 2.300 4.700-4.800" /></>,
+  seo: <><circle cx="10.5" cy="10.5" r="6.5" /><path d="m15.5 15.5 5 5M7.5 11.5l2-2 1.8 1.8 2.4-2.8" /></>,
   account: <><circle cx="12" cy="8.5" r="3.8" /><path d="M4.8 20c.9-3.6 3.7-5.8 7.2-5.8s6.3 2.2 7.2 5.8" /></>,
   notifications: <><path d="M6 9a6 6 0 1 1 12 0c0 6.5 2.5 8 2.5 8h-17S6 15.5 6 9Z" /><path d="M10 20.5a2.2 2.2 0 0 0 4 0" /></>,
   security: <><path d="M12 3 4.5 6v5.5c0 4.5 3.2 8.4 7.5 9.5 4.3-1.1 7.5-5 7.5-9.5V6L12 3Z" /><path d="m9 12 2 2 4-4" /></>,
@@ -248,7 +258,10 @@ function ContentManager({ resource, csrfToken }) {
     finally { setPreviewLoading(false); }
   }
 
-  async function uploadImage(key, file) {
+  async function uploadImage(key, picked) {
+    if (!picked) return;
+    // Let the owner zoom, reposition and crop before anything is uploaded.
+    const file = await adjustImage(picked, { purpose: /cover/i.test(key) ? 'cover image' : /avatar|photo/i.test(key) ? 'photo' : 'image' });
     if (!file) return;
     setUploadingImage(true);
     setNotice({ type: '', text: '' });
@@ -470,6 +483,10 @@ function BlogWorkspace({ csrfToken }) {
   const [dirty, setDirty] = useState(false);
   const [confirmation, setConfirmation] = useState(null);
   const [notice, setNotice] = useState({ type: '', text: '' });
+  // The same "working on it" overlay used for sign-in, shown while the editor opens and closes.
+  const { process: editorProcess, run: runEditorProcess } = useProcess();
+  const overlayTone = () => (document.querySelector('.admin-app')?.getAttribute('data-admin-theme') === 'dark' ? 'dark' : 'light');
+  const editorOverlay = <ProcessOverlay process={editorProcess} tone={overlayTone()} />;
 
   function changeView(nextView) {
     setView(nextView);
@@ -548,13 +565,25 @@ function BlogWorkspace({ csrfToken }) {
   async function editArticle(item) {
     if (openingItemId) return;
     setOpeningItemId(item.id);
-    await new Promise((resolve) => window.setTimeout(resolve, 220));
-    setSelected(item);
-    setForm({ ...blankRecords.posts, ...item });
-    setDirty(false);
-    setEditorOpen(true);
     setNotice({ type: '', text: '' });
-    setOpeningItemId('');
+    try {
+      // Open the latest saved copy, in case it was changed in another tab or by a bulk action.
+      const fresh = await runEditorProcess({
+        title: 'Opening the editor', steps: ['Loading the article', 'Preparing the editor'], successTitle: 'Ready', successMs: 320,
+        task: async () => {
+          const list = await adminRequest('/resources/posts');
+          const latest = (Array.isArray(list) ? list : []).find((entry) => entry.id === item.id);
+          if (!latest) throw new Error('This article no longer exists. It may have been deleted.');
+          setItems(list);
+          return latest;
+        },
+      });
+      setSelected(fresh);
+      setForm({ ...blankRecords.posts, ...fresh });
+      setDirty(false);
+      setEditorOpen(true);
+    } catch (error) { setNotice({ type: 'error', text: error.message }); setRefresh((value) => value + 1); }
+    finally { setOpeningItemId(''); }
   }
   function requestEditArticle(item) {
     if (editorOpen && item.id === selected?.id) return;
@@ -569,7 +598,15 @@ function BlogWorkspace({ csrfToken }) {
     setForm((current) => ({ ...current, [key]: value }));
   }
   function exitEditor() {
-    const leave = () => { setEditorOpen(false); setDirty(false); };
+    const leave = async () => {
+      try {
+        await runEditorProcess({
+          title: 'Closing the editor', steps: ['Tidying up', 'Returning to your articles'], successTitle: 'Done', successMs: 280,
+          task: async () => { const list = await adminRequest('/resources/posts'); if (Array.isArray(list)) setItems(list); },
+        });
+      } catch { /* The list will reload on its own below. */ setRefresh((value) => value + 1); }
+      setEditorOpen(false); setDirty(false);
+    };
     if (dirty) {
       setConfirmation({ title: 'Leave without saving?', message: 'This article has unsaved changes. Leave the editor and discard them?', confirmLabel: 'Discard changes', onConfirm: leave });
       return;
@@ -622,6 +659,42 @@ function BlogWorkspace({ csrfToken }) {
     finally { setBusy(false); setBusyAction(''); setRestoreBusyId(''); }
   }
 
+  // Status changes for one article, from its row menu.
+  async function setArticleStatus(item, status) {
+    setBusy(true); setBusyAction(`row-${item.id}`); setNotice({ type: '', text: '' });
+    try {
+      const result = status === 'archived'
+        ? await adminRequest(`/resources/posts/${encodeURIComponent(item.id)}`, { method: 'DELETE', csrfToken })
+        : await adminRequest(`/resources/posts/${encodeURIComponent(item.id)}`, { method: 'PUT', body: { ...item, status }, csrfToken });
+      setItems((current) => current.map((entry) => entry.id === result.id ? result : entry));
+      setSelectedArticleIds((current) => current.filter((id) => id !== item.id));
+      const name = `“${item.title || 'Untitled article'}”`;
+      setNotice({ type: 'success', text: status === 'published' ? `${name} is now published.` : status === 'archived' ? `${name} moved to the trash. You can restore it from the Trash tab.` : articleStatus(item) === 'archived' ? `${name} restored to drafts.` : `${name} moved to drafts. It is no longer public.` });
+    } catch (error) { setNotice({ type: 'error', text: error.message }); }
+    finally { setBusy(false); setBusyAction(''); }
+  }
+  function requestTrashArticle(item) {
+    setConfirmation({ kicker: 'MOVE TO TRASH', title: `Move “${item.title || 'Untitled article'}” to trash?`, message: articleStatus(item) === 'published' ? 'It will stop appearing on your public blog straight away. You can restore it from the Trash tab.' : 'You can restore it from the Trash tab.', confirmLabel: 'Move to trash', cancelLabel: 'Cancel', danger: true, onConfirm: () => setArticleStatus(item, 'archived') });
+  }
+  async function deleteArticlesForever(targets) {
+    setBusy(true); setBusyAction('delete-forever'); setNotice({ type: '', text: '' });
+    const removed = []; let failed = 0;
+    try {
+      for (const item of targets) {
+        try { await adminRequest(`/resources/posts/${encodeURIComponent(item.id)}/permanent`, { method: 'DELETE', csrfToken }); removed.push(item.id); }
+        catch { failed += 1; }
+      }
+      if (removed.length) setItems((current) => current.filter((item) => !removed.includes(item.id)));
+      setSelectedArticleIds([]);
+      setNotice({ type: failed ? 'error' : 'success', text: failed ? `${removed.length} deleted; ${failed} could not be deleted. Try those again.` : `${removed.length} article${removed.length === 1 ? '' : 's'} deleted permanently.` });
+    } finally { setBusy(false); setBusyAction(''); }
+  }
+  function requestDeleteForever(targets) {
+    if (!targets.length) return;
+    const one = targets.length === 1;
+    setConfirmation({ kicker: 'DELETE PERMANENTLY', title: one ? `Delete “${targets[0].title || 'Untitled article'}” for good?` : `Delete ${targets.length} articles for good?`, message: `${one ? 'This article' : 'These articles'} and ${one ? 'its' : 'their'} comments will be removed completely. This cannot be undone.`, confirmLabel: one ? 'Delete permanently' : `Delete ${targets.length} permanently`, cancelLabel: 'Cancel', danger: true, onConfirm: () => deleteArticlesForever(targets) });
+  }
+
   async function runBulkArticleAction(action) {
     const targets = items.filter((item) => selectedArticleIds.includes(item.id));
     if (!targets.length) return;
@@ -644,7 +717,7 @@ function BlogWorkspace({ csrfToken }) {
     } finally { setBusy(false); setBusyAction(''); }
   }
 
-  if (editorOpen) return <><VisualContentBuilder resource="posts" items={items} loading={loading} opening={Boolean(openingItemId)} selected={selected} form={form} onEdit={requestEditArticle} onNew={startCreate} onExit={exitEditor} onChange={change} onDirty={() => setDirty(true)} onSave={save} onPublish={() => save(undefined, { status: 'published' })} onArchive={moveToTrash} busy={busy} busyAction={busyAction} notice={notice} csrfToken={csrfToken} />{createOpen && <BlogCreateDialog title={newTitle} onTitleChange={setNewTitle} onClose={() => setCreateOpen(false)} onSubmit={openEditorForNew} busy={busy} />}{confirmation && <AdminConfirmDialog confirmation={confirmation} onCancel={() => setConfirmation(null)} onConfirm={() => { const action = confirmation.onConfirm; setConfirmation(null); action?.(); }} />}</>;
+  if (editorOpen) return <><VisualContentBuilder resource="posts" items={items} loading={loading} opening={Boolean(openingItemId)} selected={selected} form={form} onEdit={requestEditArticle} onNew={startCreate} onExit={exitEditor} onChange={change} onDirty={() => setDirty(true)} onSave={save} onPublish={() => save(undefined, { status: 'published' })} onArchive={moveToTrash} busy={busy} busyAction={busyAction} notice={notice} csrfToken={csrfToken} />{editorOverlay}{createOpen && <BlogCreateDialog title={newTitle} onTitleChange={setNewTitle} onClose={() => setCreateOpen(false)} onSubmit={openEditorForNew} busy={busy} />}{confirmation && <AdminConfirmDialog confirmation={confirmation} onCancel={() => setConfirmation(null)} onConfirm={() => { const action = confirmation.onConfirm; setConfirmation(null); action?.(); }} />}</>;
 
   const tabItems = view === 'overview' ? visibleItems.slice(0, 5) : visibleItems;
   const visibleArticleIds = visibleItems.filter((item) => view === 'archived' || articleStatus(item) !== 'archived').map((item) => item.id).filter(Boolean);
@@ -676,11 +749,26 @@ function BlogWorkspace({ csrfToken }) {
       </div>
     </> : <section className="admin-card blog-admin-library">
       <div className="blog-admin-library-toolbar"><label className="admin-search blog-admin-search"><span className="sr-only">Search articles</span><input type="search" value={search} onChange={(event) => { setSearch(event.target.value); setSelectedArticleIds([]); }} placeholder="Search by title or topic" /></label>
-        {selectedArticleIds.length > 0 && <div className="blog-bulk-actions" role="toolbar" aria-label="Bulk article actions"><span>{selectedArticleIds.length} selected</span>{view === 'archived' ? <AdminActionButton className="admin-quiet" type="button" onClick={() => runBulkArticleAction('restore')} loading={busyAction === 'bulk-restore'} disabled={busy && busyAction !== 'bulk-restore'} loadingLabel="Restoring…">Restore</AdminActionButton> : <><AdminActionButton className="admin-quiet" type="button" onClick={() => runBulkArticleAction('published')} loading={busyAction === 'bulk-published'} disabled={busy && busyAction !== 'bulk-published'} loadingLabel="Publishing…">Publish</AdminActionButton><AdminActionButton className="admin-quiet" type="button" onClick={() => runBulkArticleAction('draft')} loading={busyAction === 'bulk-draft'} disabled={busy && busyAction !== 'bulk-draft'} loadingLabel="Updating…">Move to drafts</AdminActionButton><AdminActionButton className="admin-quiet danger" type="button" onClick={requestBulkTrash} loading={busyAction === 'bulk-trash'} disabled={busy} loadingLabel="Moving…">Move to trash</AdminActionButton></>}<button className="admin-quiet" type="button" onClick={() => setSelectedArticleIds([])} disabled={busy}>Clear</button></div>}
+        {selectedArticleIds.length > 0 && <div className="blog-bulk-actions" role="toolbar" aria-label="Bulk article actions"><span>{selectedArticleIds.length} selected</span>{view === 'archived' ? <><AdminActionButton className="admin-quiet" type="button" onClick={() => runBulkArticleAction('restore')} loading={busyAction === 'bulk-restore'} disabled={busy && busyAction !== 'bulk-restore'} loadingLabel="Restoring…">Restore</AdminActionButton><AdminActionButton className="admin-quiet danger" type="button" onClick={() => requestDeleteForever(items.filter((item) => selectedArticleIds.includes(item.id)))} loading={busyAction === 'delete-forever'} disabled={busy} loadingLabel="Deleting…">Delete permanently</AdminActionButton></> : <><AdminActionButton className="admin-quiet" type="button" onClick={() => runBulkArticleAction('published')} loading={busyAction === 'bulk-published'} disabled={busy && busyAction !== 'bulk-published'} loadingLabel="Publishing…">Publish</AdminActionButton><AdminActionButton className="admin-quiet" type="button" onClick={() => runBulkArticleAction('draft')} loading={busyAction === 'bulk-draft'} disabled={busy && busyAction !== 'bulk-draft'} loadingLabel="Updating…">Move to drafts</AdminActionButton><AdminActionButton className="admin-quiet danger" type="button" onClick={requestBulkTrash} loading={busyAction === 'bulk-trash'} disabled={busy} loadingLabel="Moving…">Move to trash</AdminActionButton></>}<button className="admin-quiet" type="button" onClick={() => setSelectedArticleIds([])} disabled={busy}>Clear</button></div>}
       </div>
-      {loading || viewLoading ? <AdminLoadingState label="Loading articles" variant="rows" count={5} /> : visibleItems.length ? <div className="admin-table-scroll"><table className="admin-data-table article-admin-table"><thead><tr><th className="selection-column"><input type="checkbox" aria-label="Select all visible articles" checked={allArticlesSelected} disabled={busy || visibleArticleIds.length === 0} onChange={(event) => setSelectedArticleIds(event.target.checked ? visibleArticleIds : [])} /></th><th>Article</th><th>Topic</th><th>Updated</th><th>Status</th><th><span className="sr-only">Actions</span></th></tr></thead><tbody>{visibleItems.map((item) => <tr key={item.id} className={selectedArticleIds.includes(item.id) ? 'is-selected' : ''}><td className="selection-column"><input type="checkbox" aria-label={`Select ${item.title || 'article'}`} checked={selectedArticleIds.includes(item.id)} disabled={busy || (view !== 'archived' && articleStatus(item) === 'archived')} onChange={(event) => toggleArticle(item.id, event.target.checked)} /></td><td><button className="admin-table-record article-table-record" type="button" onClick={() => editArticle(item)}><span className="blog-admin-row-cover">{item.coverImage ? <img src={item.coverImage} alt="" /> : <span aria-hidden="true">Aa</span>}</span><span><strong>{item.title || 'Untitled article'}</strong><small>{item.slug ? `/${item.slug}` : 'No URL slug'}</small></span></button></td><td>{item.categories?.join(' · ') || 'Uncategorized'}</td><td>{item.updatedAt ? prettyDate(item.updatedAt) : '—'}</td><td><span className={`admin-table-status is-${articleStatus(item)}`}>{articleStatus(item) === 'archived' ? 'In trash' : articleStatus(item)}</span></td><td className="table-action-cell">{articleStatus(item) === 'archived' ? <AdminActionButton className="admin-quiet" type="button" onClick={() => restoreArticle(item)} loading={restoreBusyId === item.id} loadingLabel="Restoring…">Restore</AdminActionButton> : <AdminActionButton className="admin-quiet blog-row-open" type="button" onClick={() => editArticle(item)} loading={openingItemId === item.id} loadingLabel="Opening…" aria-label={`Open ${item.title || 'article'}`}>↗</AdminActionButton>}</td></tr>)}</tbody></table></div> : <div className="blog-admin-empty"><span>✳</span><h3>{view === 'archived' ? 'Trash is empty.' : 'No articles in this view.'}</h3><p>{view === 'draft' || view === 'all' ? 'Create a new article to start building your journal.' : view === 'published' ? 'Published articles will appear here.' : 'Articles you move to trash will appear here.'}</p>{view !== 'archived' && <button className="admin-secondary" type="button" onClick={startCreate}>Create article</button>}</div>}
+      {loading || viewLoading ? <AdminLoadingState label="Loading articles" variant="rows" count={5} /> : visibleItems.length ? <div className="admin-table-scroll"><table className="admin-data-table article-admin-table"><thead><tr><th className="selection-column"><input type="checkbox" aria-label="Select all visible articles" checked={allArticlesSelected} disabled={busy || visibleArticleIds.length === 0} onChange={(event) => setSelectedArticleIds(event.target.checked ? visibleArticleIds : [])} /></th><th>Article</th><th>Topic</th><th>Updated</th><th>Status</th><th><span className="sr-only">Actions</span></th></tr></thead><tbody>{visibleItems.map((item) => <tr key={item.id} className={selectedArticleIds.includes(item.id) ? 'is-selected' : ''}><td className="selection-column"><input type="checkbox" aria-label={`Select ${item.title || 'article'}`} checked={selectedArticleIds.includes(item.id)} disabled={busy || (view !== 'archived' && articleStatus(item) === 'archived')} onChange={(event) => toggleArticle(item.id, event.target.checked)} /></td><td><button className="admin-table-record article-table-record" type="button" onClick={() => editArticle(item)}><span className="blog-admin-row-cover">{item.coverImage ? <img src={item.coverImage} alt="" /> : <span aria-hidden="true">Aa</span>}</span><span><strong>{item.title || 'Untitled article'}</strong><small>{item.slug ? `/${item.slug}` : 'No URL slug'}</small></span></button></td><td>{item.categories?.join(' · ') || 'Uncategorized'}</td><td>{item.updatedAt ? prettyDate(item.updatedAt) : '—'}</td><td><span className={`admin-table-status is-${articleStatus(item)}`}>{articleStatus(item) === 'archived' ? 'In trash' : articleStatus(item)}</span></td><td className="table-action-cell"><div className="row-actions">
+        {articleStatus(item) !== 'archived' && <button type="button" className="row-action-button is-icon" onClick={() => editArticle(item)} disabled={busy || Boolean(openingItemId)} aria-label={`Edit ${item.title || 'article'}`} title="Edit"><RowActionIcon name="edit" /></button>}
+        {articleStatus(item) === 'published' && item.slug && <a className="row-action-button is-icon" href={`/blog/${item.slug}`} target="_blank" rel="noreferrer" aria-label={`View ${item.title || 'article'} on the site`} title="View on site"><RowActionIcon name="view" /></a>}
+        <RowMenu label={`More actions for ${item.title || 'article'}`} disabled={busy} items={articleStatus(item) === 'archived' ? [
+          { label: 'Restore as draft', icon: 'restore', onClick: () => setArticleStatus(item, 'draft') },
+          'divider',
+          { label: 'Delete permanently', icon: 'trash', danger: true, onClick: () => requestDeleteForever([item]) },
+        ] : [
+          { label: 'Edit', icon: 'edit', onClick: () => editArticle(item) },
+          articleStatus(item) === 'published' ? { label: 'Move to drafts', icon: 'draft', onClick: () => setArticleStatus(item, 'draft') } : { label: 'Publish', icon: 'publish', onClick: () => setArticleStatus(item, 'published') },
+          'divider',
+          { label: 'Move to trash', icon: 'archive', danger: true, onClick: () => requestTrashArticle(item) },
+          { label: 'Delete permanently', icon: 'trash', danger: true, onClick: () => requestDeleteForever([item]) },
+        ]} /></div></td></tr>)}</tbody></table></div> : <div className="blog-admin-empty"><span>✳</span><h3>{view === 'archived' ? 'Trash is empty.' : 'No articles in this view.'}</h3><p>{view === 'draft' || view === 'all' ? 'Create a new article to start building your journal.' : view === 'published' ? 'Published articles will appear here.' : 'Articles you move to trash will appear here.'}</p>{view !== 'archived' && <button className="admin-secondary" type="button" onClick={startCreate}>Create article</button>}</div>}
     </section>}
     {createOpen && <BlogCreateDialog title={newTitle} onTitleChange={setNewTitle} onClose={() => setCreateOpen(false)} onSubmit={openEditorForNew} busy={busy} />}
+    {editorOverlay}
+    {confirmation && <AdminConfirmDialog confirmation={confirmation} onCancel={() => setConfirmation(null)} onConfirm={() => { const action = confirmation.onConfirm; setConfirmation(null); action?.(); }} />}
   </section>;
 }
 
@@ -1064,6 +1152,7 @@ function SettingsPanel({ csrfToken, user, onUserChange }) {
   const [settings, setSettings] = useState(null); const [loading, setLoading] = useState(true); const [busy, setBusy] = useState(false); const [notice, setNotice] = useState('');
   const [cvUploading, setCvUploading] = useState(false);
   const [portraitUploading, setPortraitUploading] = useState(false);
+  const [socialUploading, setSocialUploading] = useState(false);
   const settingsTabs = [
     ['profile', 'Profile', 'Brand, contact, CV and bio', 'settings'],
     ['homepage', 'Homepage', 'Hero, about and approach', 'overview'],
@@ -1093,21 +1182,25 @@ function SettingsPanel({ csrfToken, user, onUserChange }) {
   if (loading) return <section className="admin-section" aria-busy="true"><div className="admin-section-heading"><div><p className="admin-kicker">PUBLIC PROFILE & SITE COPY</p><h1>Site settings</h1><p>Loading your saved settings.</p></div></div><AdminLoadingState label="Loading site settings" variant="panel" count={7} /></section>;
   if (!settings) return <section className="admin-section"><p className="admin-notice error">{notice || 'Settings could not be loaded.'}</p></section>;
   function change(group, key, value) { setSettings((current) => ({ ...current, [group]: { ...current[group], [key]: value } })); }
-  async function uploadFile(file, { kind, types, field, setUploading, success }) {
+  async function uploadFile(picked, { kind, types, field, setUploading, success, section = 'profile', adjust = null }) {
+    if (!picked) return;
+    if (!types.includes(picked.type)) { setNotice(kind === 'cv' ? 'Choose a PDF file for your CV.' : 'Choose a PNG, JPG or WebP image.'); return; }
+    // Pictures open in the adjust panel first; a large photo is also shrunk there.
+    const file = kind === 'image' ? await adjustImage(picked, adjust || {}) : picked;
     if (!file) return;
-    if (!types.includes(file.type)) { setNotice(kind === 'cv' ? 'Choose a PDF file for your CV.' : 'Choose a PNG, JPG or WebP image.'); return; }
     if (file.size > 5 * 1024 * 1024) { setNotice('That file is larger than 5 MB. Choose a smaller file.'); return; }
     setUploading(true); setNotice('');
     const data = new FormData(); data.set('image', file);
     try {
       const result = await adminRequest('/uploads', { method: 'POST', body: data, csrfToken });
-      change('profile', field, result.url);
+      change(section, field, result.url);
       setNotice(success);
     } catch (error) { setNotice(error.message); }
     finally { setUploading(false); }
   }
   const uploadCv = (file) => uploadFile(file, { kind: 'cv', types: ['application/pdf'], field: 'resumeUrl', setUploading: setCvUploading, success: 'CV uploaded. Save site settings to publish it.' });
-  const uploadPortrait = (file) => uploadFile(file, { kind: 'image', types: ['image/png', 'image/jpeg', 'image/webp'], field: 'photoUrl', setUploading: setPortraitUploading, success: 'Portrait uploaded. Save site settings to publish it.' });
+  const uploadSocialImage = (file) => uploadFile(file, { kind: 'image', types: ['image/png', 'image/jpeg', 'image/webp'], field: 'socialImage', section: 'seo', adjust: { aspect: 1200 / 630, purpose: 'sharing image' }, setUploading: setSocialUploading, success: 'Sharing image uploaded. Save site settings to publish it.' });
+  const uploadPortrait = (file) => uploadFile(file, { kind: 'image', types: ['image/png', 'image/jpeg', 'image/webp'], field: 'photoUrl', adjust: { purpose: 'portrait' }, setUploading: setPortraitUploading, success: 'Portrait uploaded. Save site settings to publish it.' });
   const settingsTabStrip = <div className="settings-tabs" role="tablist" aria-label="Settings sections">{settingsTabs.map(([key, label, hint, icon]) => <button key={key} type="button" role="tab" id={`settings-tab-${key}`} aria-selected={settingsTab === key} aria-controls={`settings-panel-${key}`} className={settingsTab === key ? 'active' : ''} onClick={() => setSettingsTab(key)}><span className="settings-tab-icon"><AdminIcon name={icon} /></span><span><strong>{label}</strong><small>{hint}</small></span></button>)}</div>;
   const savedSocials = settings.profile.socials || [];
   const socialUrl = (platform) => savedSocials.find((item) => platform.match.test(item.label || ''))?.url || '';
@@ -1128,7 +1221,10 @@ function SettingsPanel({ csrfToken, user, onUserChange }) {
       {value && <button type="button" className="social-field-clear" aria-label={`Remove ${platform.label} link`} onClick={() => setSocial(platform, '')}>×</button>}
     </div>; })}</div><small>Paste your profile link. Only filled-in profiles appear on your site.</small></div></div></fieldset>
     <fieldset className="settings-group" data-tab="homepage" id="settings-panel-homepage" role="tabpanel" aria-labelledby="settings-tab-homepage" hidden={settingsTab !== 'homepage'}><legend>Homepage</legend><div className="settings-grid"><label className="admin-field"><span>Eyebrow</span><input value={settings.homepage.eyebrow || ''} onChange={(event) => change('homepage','eyebrow',event.target.value)} /></label><label className="admin-field"><span>Hero heading, line 1</span><input value={settings.homepage.title || ''} onChange={(event) => change('homepage','title',event.target.value)} required /></label><label className="admin-field"><span>Hero heading, line 2</span><input value={settings.homepage.titleAccent || ''} onChange={(event) => change('homepage','titleAccent',event.target.value)} /></label><label className="admin-field full-field"><span>Hero description</span><textarea rows={3} value={settings.homepage.description || ''} onChange={(event) => change('homepage','description',event.target.value)} required /></label><label className="admin-field"><span>Primary CTA</span><input value={settings.homepage.primaryAction || ''} onChange={(event) => change('homepage','primaryAction',event.target.value)} /></label><label className="admin-field"><span>Secondary CTA</span><input value={settings.homepage.secondaryAction || ''} onChange={(event) => change('homepage','secondaryAction',event.target.value)} /></label><label className="admin-field"><span>About heading</span><input value={settings.homepage.aboutHeading || ''} onChange={(event) => change('homepage','aboutHeading',event.target.value)} /></label><label className="admin-field"><span>About accent</span><input value={settings.homepage.aboutAccent || ''} onChange={(event) => change('homepage','aboutAccent',event.target.value)} /></label><label className="admin-field full-field"><span>About description</span><textarea rows={4} value={settings.homepage.aboutBody || ''} onChange={(event) => change('homepage','aboutBody',event.target.value)} /></label><label className="admin-field"><span>Closing heading</span><input value={settings.homepage.closingHeading || ''} onChange={(event) => change('homepage','closingHeading',event.target.value)} /></label></div><div className="approach-settings"><h3>Approach steps</h3>{(settings.homepage.processSteps || []).map((step, index) => <div className="settings-grid" key={index}><label className="admin-field"><span>Step {index + 1} title</span><input value={step.title} onChange={(event) => { const processSteps = [...settings.homepage.processSteps]; processSteps[index] = { ...step, title: event.target.value }; change('homepage','processSteps',processSteps); }} /></label><label className="admin-field"><span>Step {index + 1} description</span><input value={step.copy} onChange={(event) => { const processSteps = [...settings.homepage.processSteps]; processSteps[index] = { ...step, copy: event.target.value }; change('homepage','processSteps',processSteps); }} /></label></div>)}</div></fieldset>
-    <fieldset className="settings-group" data-tab="seo" id="settings-panel-seo" role="tabpanel" aria-labelledby="settings-tab-seo" hidden={settingsTab !== 'seo'}><legend>Search & sharing</legend><div className="settings-grid"><label className="admin-field full-field"><span>Default page title</span><input value={settings.seo.title || ''} onChange={(event) => change('seo','title',event.target.value)} required /></label><label className="admin-field full-field"><span>Default description</span><textarea rows={3} value={settings.seo.description || ''} onChange={(event) => change('seo','description',event.target.value)} /></label><label className="admin-field"><span>Canonical site URL (optional)</span><input type="url" value={settings.seo.canonicalUrl || ''} onChange={(event) => change('seo','canonicalUrl',event.target.value)} placeholder="https://your-domain.example" /></label><label className="admin-field"><span>Social image URL (optional)</span><input value={settings.seo.socialImage || ''} onChange={(event) => change('seo','socialImage',event.target.value)} /></label></div></fieldset>
+    <fieldset className="settings-group" data-tab="seo" id="settings-panel-seo" role="tabpanel" aria-labelledby="settings-tab-seo" hidden={settingsTab !== 'seo'}><legend>Search & sharing</legend><div className="settings-grid"><label className="admin-field full-field"><span>Default page title</span><input value={settings.seo.title || ''} onChange={(event) => change('seo','title',event.target.value)} required /></label><label className="admin-field full-field"><span>Default description</span><textarea rows={3} value={settings.seo.description || ''} onChange={(event) => change('seo','description',event.target.value)} /></label><label className="admin-field full-field"><span>Site address <em>your live https:// address</em></span><input type="url" value={settings.seo.canonicalUrl || ''} onChange={(event) => change('seo','canonicalUrl',event.target.value)} placeholder="https://your-domain.example" /></label><div className="admin-field full-field"><span>Sharing image <em>optional</em></span>{settings.seo.socialImage
+      ? <div className="upload-file-card is-image is-wide"><img className="upload-file-thumb" src={settings.seo.socialImage} alt="Current sharing image" /><span className="upload-file-copy"><strong>Sharing image set</strong><small>Shown as the preview when your homepage or main pages are shared on social media and in chat apps.</small></span><span className="upload-file-actions"><label className="admin-quiet upload-replace">{socialUploading ? 'Uploading…' : 'Replace'}<input type="file" accept="image/png,image/jpeg,image/webp" disabled={socialUploading} onChange={(event) => { const file = event.target.files?.[0]; if (file) void uploadSocialImage(file); event.target.value = ''; }} /></label><button type="button" className="admin-quiet danger" onClick={() => change('seo', 'socialImage', '')}>Remove</button></span></div>
+      : <UploadDropzone accept="image/png,image/jpeg,image/webp" busy={socialUploading} onFile={(file) => void uploadSocialImage(file)} title="Upload a sharing image" hint="A wide image, 1200 × 630 pixels, works best · PNG or JPG up to 5 MB" icon={<AdminIcon name="projects" />} />}
+      <small className="settings-field-note">Your logo is separate: it is sent to search engines automatically as the site icon, so it can appear beside your site in search results.</small></div></div></fieldset>
     <fieldset className="settings-group" data-tab="assistant" id="settings-panel-assistant" role="tabpanel" aria-labelledby="settings-tab-assistant" hidden={settingsTab !== 'assistant'}><legend>Assistant & privacy</legend><label className="admin-toggle"><input type="checkbox" checked={Boolean(settings.features.chatbotEnabled)} onChange={(event) => change('features','chatbotEnabled',event.target.checked)} /><span>Enable the FAQ site assistant</span></label><label className="admin-field"><span>Assistant welcome</span><input value={settings.features.chatbotWelcome || ''} onChange={(event) => change('features','chatbotWelcome',event.target.value)} /></label><label className="admin-field"><span>Privacy notice title</span><input value={settings.privacy.title || ''} onChange={(event) => change('privacy','title',event.target.value)} required /></label><label className="admin-field"><span>Privacy notice content</span><textarea rows={7} value={settings.privacy.body || ''} onChange={(event) => change('privacy','body',event.target.value)} required /></label></fieldset>
     <div className="settings-submit"><AdminActionButton className="admin-primary" type="submit" loading={busy} loadingLabel="Saving settings…">Save site settings</AdminActionButton>{notice && <p className="admin-notice" role="status">{notice}</p>}</div>
   </form></section>;
@@ -1206,9 +1302,10 @@ function AdminFrame({ user, csrfToken, onLogout, onLoggedOut, onUserChange }) {
           ? <svg className="admin-icon" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4.2" /><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M5.3 18.7l1.6-1.6M17.1 6.9l1.6-1.6" /></svg>
           : <svg className="admin-icon" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M20 14.6A8.2 8.2 0 0 1 9.4 4a8.2 8.2 0 1 0 10.6 10.6Z" /></svg>}</button><NotificationBell feed={feed} csrfToken={csrfToken} onOpenSection={openFromNotification} onViewAll={() => navigateSection('notifications')} /><button type="button" className="admin-top-action" aria-label="Open inquiries" title="Inquiries" onClick={() => navigateSection('inquiries')}><AdminIcon name="inquiries" /></button><button type="button" className="admin-top-action" aria-label="Open activity log" title="Activity log" onClick={() => navigateSection('activity')}><AdminIcon name="activity" /></button><span className="admin-topbar-divider" /><button type="button" className="admin-user" title="Your profile & security" onClick={() => openSettingsTab('account')}><AdminAvatar user={user} /><span className="admin-user-text"><strong>{user.displayName || user.email}</strong><small>{user.role === 'owner' ? 'Owner' : 'Administrator'}{user.twoFactorEnabled ? ' · 2FA on' : ''}</small></span></button></div>
       </header>
-      <main className="admin-content">{section === 'overview' && <OverviewPanel onNavigate={navigateSection} user={user} />}{section === 'posts' && <BlogWorkspace csrfToken={csrfToken} />}{['projects','services','testimonials','faqs'].includes(section) && <ContentManager resource={section} csrfToken={csrfToken} />}{section === 'comments' && <BlogCommentsManager csrfToken={csrfToken} />}{section === 'inquiries' && <InquiryManager csrfToken={csrfToken} />}{section === 'chat' && <LiveChatManager csrfToken={csrfToken} />}{section === 'payments' && <PaymentsPanel />}{section === 'settings' && <SettingsPanel key={settingsTabSignal} csrfToken={csrfToken} user={user} onUserChange={onUserChange} />}{section === 'notifications' && <NotificationsPage csrfToken={csrfToken} feed={feed} onOpenSection={openFromNotification} />}{section === 'activity' && <ActivityLogPage onOpenSecurity={() => openSettingsTab('security')} />}{section === 'assistant' && <section className="admin-section"><div className="admin-section-heading"><div><p className="admin-kicker">PUBLISHED SITE INFORMATION</p><h1>Assistant FAQs</h1><p>The assistant knows every published page, service, project, article and these approved answers. Test it below; saved visitor conversations are in Live chat.</p></div><button className="admin-secondary" type="button" onClick={() => navigateSection('settings')}>Assistant settings</button></div><AssistantLab csrfToken={csrfToken} /><ContentManager resource="faqs" csrfToken={csrfToken} /></section>}</main>
+      <main className="admin-content"><AdminSectionBoundary key={section}>{section === 'overview' && <OverviewPanel onNavigate={navigateSection} user={user} />}{section === 'bookings' && <BookingsCenter csrfToken={csrfToken} />}{section === 'autoblog' && <AutoblogCenter csrfToken={csrfToken} />}{section === 'leads' && <LeadsCenter csrfToken={csrfToken} onNavigate={navigateSection} />}{section === 'seo' && <SeoCenter csrfToken={csrfToken} onNavigate={navigateSection} onOpenSettings={openSettingsTab} />}{section === 'posts' && <BlogWorkspace csrfToken={csrfToken} />}{['projects','services','testimonials','faqs'].includes(section) && <ContentManager resource={section} csrfToken={csrfToken} />}{section === 'comments' && <BlogCommentsManager csrfToken={csrfToken} />}{section === 'inquiries' && <InquiryManager csrfToken={csrfToken} />}{section === 'chat' && <LiveChatManager csrfToken={csrfToken} />}{section === 'payments' && <PaymentsPanel />}{section === 'settings' && <SettingsPanel key={settingsTabSignal} csrfToken={csrfToken} user={user} onUserChange={onUserChange} />}{section === 'notifications' && <NotificationsPage csrfToken={csrfToken} feed={feed} onOpenSection={openFromNotification} />}{section === 'activity' && <ActivityLogPage onOpenSecurity={() => openSettingsTab('security')} />}{section === 'assistant' && <section className="admin-section"><div className="admin-section-heading"><div><p className="admin-kicker">PUBLISHED SITE INFORMATION</p><h1>Assistant FAQs</h1><p>The assistant knows every published page, service, project, article and these approved answers. Test it below; saved visitor conversations are in Live chat.</p></div><button className="admin-secondary" type="button" onClick={() => navigateSection('settings')}>Assistant settings</button></div><AssistantLab csrfToken={csrfToken} /><ContentManager resource="faqs" csrfToken={csrfToken} /></section>}</AdminSectionBoundary></main>
       <NotificationToasts feed={feed} csrfToken={csrfToken} onOpenSection={openFromNotification} />
       <ProcessOverlay process={signOutProcess} tone={adminTheme === 'dark' ? 'dark' : 'light'} />
+      <ImageAdjustHost />
       <footer className="admin-footer"><span><strong>codecSTUDIO</strong><small>Content Studio</small></span><span>Private workspace <i aria-hidden="true">·</i> <a href="/" target="_blank" rel="noreferrer">View public site ↗</a></span></footer>
     </div>
   </div>;

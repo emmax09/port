@@ -4,6 +4,7 @@ import App from './App.tsx';
 import '../styles.css';
 import '../portfolio.css';
 import '../refinements.css';
+import '../preloader.css';
 
 declare const __ADMIN_PATH_HASH__: string;
 declare const __ADMIN_PATH_SEGMENTS__: number;

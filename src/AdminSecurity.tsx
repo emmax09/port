@@ -1,3 +1,4 @@
+import { adjustImage } from './ImageAdjust.tsx';
 import { useEffect, useMemo, useState } from 'react';
 import { adminRequest, prettyDate } from './api.ts';
 import { AdminActionButton, AdminLoadingState, AdminSpinner } from './AdminUI.tsx';
@@ -104,9 +105,12 @@ export function AccountPanel({ user, csrfToken, onUserChange }) {
     finally { setBusy(false); }
   }
 
-  async function upload(file) {
+  async function upload(picked) {
+    if (!picked) return;
+    if (!['image/png', 'image/jpeg', 'image/webp', 'image/gif'].includes(picked.type)) { setNotice(['error', 'Choose a PNG, JPG, WebP or GIF image.']); return; }
+    // A square crop, shown as the circle it will appear in. Animated GIFs are uploaded as they are.
+    const file = await adjustImage(picked, { aspect: 1, round: true, purpose: 'profile photo' });
     if (!file) return;
-    if (!['image/png', 'image/jpeg', 'image/webp', 'image/gif'].includes(file.type)) { setNotice(['error', 'Choose a PNG, JPG, WebP or GIF image.']); return; }
     if (file.size > 5 * 1024 * 1024) { setNotice(['error', 'That image is larger than 5 MB. Choose a smaller one.']); return; }
     setUploading(true); setNotice(null);
     try {

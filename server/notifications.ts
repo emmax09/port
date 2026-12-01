@@ -12,12 +12,15 @@ export const NOTIFICATION_TYPES = {
   chat_started: { label: 'New chats', hint: 'A visitor starts a conversation with the assistant', email: true, section: 'chat' },
   chat_handoff: { label: 'Requests to talk to you', hint: 'A visitor asks for you to join the chat', email: true, section: 'chat' },
   chat_message: { label: 'Messages in live chats', hint: 'A visitor writes while waiting for you or talking to you', email: true, section: 'chat' },
+  booking: { label: 'Bookings', hint: 'A visitor books a call, or a call is cancelled', email: true, section: 'bookings' },
   comment: { label: 'New blog comments', hint: 'A comment is waiting for your review', email: true, section: 'comments' },
   security: { label: 'Security alerts', hint: 'Failed sign-in attempts, password and two-factor changes', email: true, section: 'settings' },
   signin: { label: 'Admin sign-ins', hint: 'Every successful sign-in to the admin', email: false, section: 'settings' },
 } as const;
 export type NotificationType = keyof typeof NOTIFICATION_TYPES;
 
+/** A small text file sent with an email, such as a calendar invitation. */
+export type MailFile = { filename: string; content: string; contentType: string };
 const SETTINGS_KEY = 'notifications';
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
@@ -62,7 +65,7 @@ export function mailStatus() {
   return { provider: SMTP_HOST ? 'smtp' : '', configured: Boolean(SMTP_HOST && SMTP_FROM), host: SMTP_HOST || '', port: Number(process.env.SMTP_PORT || 587), from: SMTP_FROM || '', authenticated: Boolean(SMTP_USER), missing: !SMTP_HOST ? 'RESEND_API_KEY' : !SMTP_FROM ? 'SMTP_FROM' : '' };
 }
 
-async function sendWithResend({ from, to, subject, html, text, replyTo, logo = null as Buffer | null }) {
+async function sendWithResend({ from, to, subject, html, text, replyTo, logo = null as Buffer | null, files = [] as MailFile[] }) {
   const base = (process.env.RESEND_API_BASE || 'https://api.resend.com').replace(/\/+$/, '');
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 15000);
@@ -70,7 +73,7 @@ async function sendWithResend({ from, to, subject, html, text, replyTo, logo = n
     const response = await fetch(`${base}/emails`, {
       method: 'POST',
       headers: { Authorization: `Bearer ${process.env.RESEND_API_KEY.trim()}`, 'Content-Type': 'application/json', 'User-Agent': 'portfolio-admin/1.0' },
-      body: JSON.stringify({ from, to, subject, html, text, ...(replyTo ? { reply_to: replyTo } : {}), ...(logo ? { attachments: [{ filename: 'logo.png', content: logo.toString('base64'), content_id: LOGO_CID }] } : {}), headers: { 'X-Auto-Response-Suppress': 'All', 'Auto-Submitted': 'auto-generated' } }),
+      body: JSON.stringify({ from, to, subject, html, text, ...(replyTo ? { reply_to: replyTo } : {}), ...(logo || files.length ? { attachments: [...(logo ? [{ filename: 'logo.png', content: logo.toString('base64'), content_id: LOGO_CID }] : []), ...files.map((file) => ({ filename: file.filename, content: Buffer.from(file.content, 'utf8').toString('base64'), content_type: file.contentType }))] } : {}), headers: { 'X-Auto-Response-Suppress': 'All', 'Auto-Submitted': 'auto-generated' } }),
       signal: controller.signal,
     });
     const result: any = await response.json().catch(() => ({}));
@@ -309,7 +312,7 @@ export function sendInquiryAutoReply(inquiry: { name?: string; email: string; pr
   return true;
 }
 
-export async function sendEmail({ to, subject, html, text, replyTo = '', fromName = '' }) {
+export async function sendEmail({ to, subject, html, text, replyTo = '', fromName = '', files = [] as MailFile[] }) {
   const status = mailStatus();
   if (!status.configured) throw new Error(status.missing === 'RESEND_FROM' ? 'Add RESEND_FROM (your sender address) to the server’s .env file.' : 'Email isn’t set up yet. Add RESEND_API_KEY and RESEND_FROM to the server’s .env file.');
   const recipients = (Array.isArray(to) ? to : [to]).filter((item) => emailPattern.test(item));
@@ -320,14 +323,59 @@ export async function sendEmail({ to, subject, html, text, replyTo = '', fromNam
   const address = (status.from.match(/<([^>]+)>/)?.[1] || status.from).trim();
   const cleanName = singleLine(fromName, 60).replace(/[<>"\\]/g, '');
   const from = cleanName && emailPattern.test(address) ? `${cleanName} <${address}>` : status.from;
-  if (status.provider === 'resend') return sendWithResend({ from, to: recipients, subject: singleLine(subject, 180), html, text, replyTo: safeReplyTo, logo });
+  if (status.provider === 'resend') return sendWithResend({ from, to: recipients, subject: singleLine(subject, 180), html, text, replyTo: safeReplyTo, logo, files });
   const info = await getTransport().sendMail({
     from: status.provider === 'smtp' && cleanName && emailPattern.test(address) ? from : process.env.SMTP_FROM, to: recipients.join(', '), subject: singleLine(subject, 180), html, text,
     ...(replyTo && emailPattern.test(replyTo) ? { replyTo } : {}),
-    ...(logo ? { attachments: [{ filename: 'logo.png', content: logo, cid: LOGO_CID }] } : {}),
+    ...(logo || files.length ? { attachments: [...(logo ? [{ filename: 'logo.png', content: logo, cid: LOGO_CID }] : []), ...files.map((file) => ({ filename: file.filename, content: file.content, contentType: file.contentType }))] } : {}),
     headers: { 'X-Auto-Response-Suppress': 'All', 'Auto-Submitted': 'auto-generated' },
   });
   return { messageId: info?.messageId || '', accepted: info?.accepted || recipients };
+}
+
+/* ------------------------------------------------------------------ booking emails */
+
+/**
+ * The email a visitor gets about their call: booked, waiting for confirmation, or cancelled.
+ * `when` is the time already written out in the visitor's own time zone.
+ */
+export function renderBookingEmail(kind: 'confirmed' | 'pending' | 'cancelled', { booking, callTitle, duration, when }: { booking: any; callTitle: string; duration: number; when: { date: string; time: string; zone: string; zoneName: string } }) {
+  const site = siteInfo();
+  const firstName = safeEcho(String(booking.name || '').trim().split(/\s+/)[0] || '', 30);
+  const greeting = firstName ? `Hi ${firstName},` : 'Hello,';
+  const signOff = site.owner || `The ${site.brand} team`;
+  const paragraph = (value: string) => `<p style="margin:0 0 14px;font:400 15px/1.7 ${FONT};color:#3d3942">${value}</p>`;
+  const copy = {
+    confirmed: { tag: 'Call booked', title: 'Your call is booked.', lead: `Your ${escapeHtml(callTitle.toLowerCase())} with ${escapeHtml(site.owner || site.brand)} is confirmed. The details are below, and a calendar invitation is attached.`, subject: `Your call is booked | ${site.brand}` },
+    pending: { tag: 'Call requested', title: 'Your request is in.', lead: `Thanks for requesting a ${escapeHtml(callTitle.toLowerCase())} with ${escapeHtml(site.owner || site.brand)}. I’ll confirm the time shortly and you’ll get another email as soon as I do.`, subject: `Call request received | ${site.brand}` },
+    cancelled: { tag: 'Call cancelled', title: 'Your call has been cancelled.', lead: `Your ${escapeHtml(callTitle.toLowerCase())} with ${escapeHtml(site.owner || site.brand)} has been cancelled, and the time has been released.`, subject: `Your call was cancelled | ${site.brand}` },
+  }[kind];
+  const rows: [string, string][] = [['Date', when.date], ['Time', `${when.time} (${when.zone})`], ['Length', `${duration} minutes`]];
+  const topic = safeEcho(booking.topic); if (topic) rows.push(['Topic', topic]);
+  if (kind === 'confirmed') rows.push(['Where', booking.meetUrl ? 'Google Meet (video call)' : 'I’ll send the call link before we meet']);
+  const reason = kind === 'cancelled' ? singleLine(booking.cancelReason, 300) : '';
+  const html = emailShell({
+    preheader: `${when.date} at ${when.time} (${when.zone}).`,
+    tag: copy.tag,
+    content: `<tr><td class="px" style="padding:30px 32px 0"><h1 style="margin:0 0 16px;font:800 23px/1.3 ${FONT};letter-spacing:-.01em;color:${INK}">${copy.title}</h1>${paragraph(escapeHtml(greeting))}${paragraph(copy.lead)}${reason ? paragraph(`<strong style="color:${INK}">Reason:</strong> ${escapeHtml(reason)}`) : ''}</td></tr>`
+      + detailRows(rows)
+      + (kind === 'confirmed' && booking.meetUrl ? actionButton(booking.meetUrl, 'Join with Google Meet') : '')
+      + `<tr><td class="px" style="padding:${kind === 'confirmed' && booking.meetUrl ? '0' : '18px'} 32px 26px">${paragraph(kind === 'cancelled' ? `You’re welcome to book another time${!isLocalUrl(site.siteUrl) ? ` at <a href="${escapeHtml(site.siteUrl)}" style="color:${RED};text-decoration:none;font-weight:600">${escapeHtml(site.siteUrl.replace(/^https?:\/\//, ''))}</a>` : ''}, or reply to this email.` : 'Need to change the time or cancel? Just reply to this email and I’ll sort it out.')}<p style="margin:18px 0 0;font:400 15px/1.6 ${FONT};color:#3d3942">Best regards,<br><strong style="color:${INK}">${escapeHtml(signOff)}</strong>${site.owner ? `<br><span style="font-size:13px;color:#8b8588">${escapeHtml([site.role, site.brand].filter(Boolean).join(' · '))}</span>` : ''}</p></td></tr>`,
+    footer: `You’re receiving this email because a call was booked with ${escapeHtml(site.brand)} using this address. If that wasn’t you, reply to let us know and it will be cancelled.`,
+  });
+  const text = [greeting, '', copy.lead.replace(/<[^>]+>/g, ''), reason && `Reason: ${reason}`, '', ...rows.map(([label, value]) => `${label}: ${value}`), kind === 'confirmed' && booking.meetUrl ? `\nJoin the call: ${booking.meetUrl}` : '', '', kind === 'cancelled' ? 'You’re welcome to book another time, or reply to this email.' : 'Need to change the time or cancel? Just reply to this email.', '', 'Best regards,', signOff].filter((line) => typeof line === 'string').join('\n');
+  return { html, text, subject: copy.subject, replyTo: site.email, fromName: site.owner ? `${site.owner} at ${site.brand}` : site.brand, brand: site.brand, ownerEmail: site.email };
+}
+
+/** Sends the visitor's booking email in the background. Never holds up or fails the booking. */
+export function sendBookingEmail(kind: 'confirmed' | 'pending' | 'cancelled', details: { booking: any; callTitle: string; duration: number; when: { date: string; time: string; zone: string; zoneName: string } }, calendarFile = '') {
+  if (!mailStatus().configured || !emailPattern.test(details.booking.email)) return false;
+  const { html, text, subject, replyTo, fromName } = renderBookingEmail(kind, details);
+  setImmediate(() => {
+    sendEmail({ to: [details.booking.email], subject, html, text, replyTo, fromName, files: calendarFile ? [{ filename: kind === 'cancelled' ? 'cancelled.ics' : 'call.ics', content: calendarFile, contentType: `text/calendar; charset=utf-8; method=${kind === 'cancelled' ? 'CANCEL' : 'PUBLISH'}` }] : [] })
+      .catch((error) => console.error('Booking email failed:', error?.code || error?.responseCode || error?.message || 'mail error'));
+  });
+  return true;
 }
 
 /* ------------------------------------------------------------------ notify */

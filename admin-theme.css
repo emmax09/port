@@ -1780,3 +1780,413 @@ html body .admin-app .admin-section.live-chat-section .live-chat-detail > .admin
   html body .admin-app .admin-section.live-chat-section .live-chat-reply textarea { width: auto; min-width: 0; flex: 1 1 0; font-size: 16px; }
   html body .admin-app .admin-section.live-chat-section .live-chat-reply .admin-primary { width: auto; flex: none; padding-inline: 16px; }
 }
+
+/* ==========================================================================
+   SEO section
+   ========================================================================== */
+html body .admin-app .seo-section .seo-stack { display: grid; gap: 18px; }
+html body .admin-app .seo-section .seo-tabs { margin: 0 0 18px; }
+html body .admin-app .seo-section .seo-tabs button { gap: 7px; white-space: nowrap; }
+html body .admin-app .seo-section .seo-tabs button.active { background: var(--a-ink); color: var(--a-surface); }
+html body .admin-app .seo-section .seo-tabs button em { min-width: 20px; padding: 2px 6px; border-radius: 999px; background: var(--a-red); color: #fff; font: 700 11px/1.3 var(--a-font); font-style: normal; text-align: center; }
+html body .admin-app .seo-section .seo-icon { flex: none; }
+html body .admin-app .seo-section .seo-muted { margin: 0; color: var(--a-muted); font-size: 13px; line-height: 1.5; }
+html body .admin-app .seo-section .seo-label { margin: 0 0 8px; color: var(--a-muted); font: 700 11px/1.3 var(--a-font); letter-spacing: .1em; text-transform: uppercase; }
+html body .admin-app .seo-section .seo-link { padding: 0; border: 0; background: none; color: var(--a-red); font: inherit; font-weight: 600; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+html body .admin-app .seo-section .seo-card-head { margin: 0 0 16px; }
+html body .admin-app .seo-section .seo-card-head.has-action { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
+html body .admin-app .seo-section .seo-card-head h3 { margin: 0 0 4px; color: var(--a-ink); font: 700 17px/1.3 var(--a-font); letter-spacing: -.01em; }
+html body .admin-app .seo-section .seo-card-head p { margin: 0; color: var(--a-muted); font-size: 13.5px; line-height: 1.55; }
+html body .admin-app .seo-section .seo-callout { display: flex; align-items: center; gap: 9px; margin: 0 0 14px; padding: 10px 14px; border-radius: 12px; background: var(--a-surface-2); color: var(--a-ink-2); font-size: 13.5px; line-height: 1.45; }
+html body .admin-app .seo-section .seo-callout.is-warn { background: var(--a-amber-soft); color: var(--a-amber); }
+html body .admin-app .seo-section .seo-callout.is-good { background: var(--a-green-soft); color: var(--a-green); }
+html body .admin-app .seo-section .seo-empty { display: flex; align-items: center; gap: 10px; margin: 0; padding: 18px; border-radius: 14px; background: var(--a-surface-2); color: var(--a-muted); font-size: 14px; line-height: 1.5; }
+
+/* score ring and chips */
+html body .admin-app .seo-section .seo-ring { position: relative; flex: none; --seo-tone: var(--a-green); }
+html body .admin-app .seo-section .seo-ring.is-warning { --seo-tone: var(--a-amber); }
+html body .admin-app .seo-section .seo-ring.is-error { --seo-tone: var(--a-red); }
+html body .admin-app .seo-section .seo-ring svg { width: 100%; height: 100%; transform: rotate(-90deg); }
+html body .admin-app .seo-section .seo-ring circle { fill: none; stroke-width: 10; }
+html body .admin-app .seo-section .seo-ring-track { stroke: var(--a-line); }
+html body .admin-app .seo-section .seo-ring-value { stroke: var(--seo-tone); stroke-linecap: round; transition: stroke-dashoffset .7s ease; }
+html body .admin-app .seo-section .seo-ring > div { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; }
+html body .admin-app .seo-section .seo-ring strong { color: var(--a-ink); font: 800 38px/1 var(--a-font); letter-spacing: -.03em; }
+html body .admin-app .seo-section .seo-ring span { color: var(--a-muted); font-size: 12px; }
+html body .admin-app .seo-section .seo-chip { display: inline-grid; place-items: center; min-width: 40px; height: 28px; padding: 0 9px; border-radius: 999px; font: 700 13px/1 var(--a-font); background: var(--a-green-soft); color: var(--a-green); }
+html body .admin-app .seo-section .seo-chip.is-warning { background: var(--a-amber-soft); color: var(--a-amber); }
+html body .admin-app .seo-section .seo-chip.is-error { background: var(--a-red-soft); color: var(--a-red); }
+
+/* overview */
+html body .admin-app .seo-section .seo-hero { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 28px; }
+html body .admin-app .seo-section .seo-hero-copy h2 { margin: 0 0 8px; color: var(--a-ink); font: 700 22px/1.25 var(--a-font); letter-spacing: -.02em; }
+html body .admin-app .seo-section .seo-hero-copy > p:not(.seo-callout) { margin: 0 0 14px; color: var(--a-muted); font-size: 14.5px; line-height: 1.6; }
+html body .admin-app .seo-section .seo-hero-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+html body .admin-app .seo-section .seo-tiles { display: grid; grid-template-columns: repeat(2, 132px); gap: 10px; }
+html body .admin-app .seo-section .seo-tile { display: grid; gap: 4px; padding: 14px 16px; border: 1px solid var(--a-line); border-radius: 16px; background: var(--a-surface-2); text-align: left; cursor: pointer; transition: border-color .15s ease, transform .15s ease; }
+html body .admin-app .seo-section .seo-tile:hover { border-color: var(--a-line-strong); transform: translateY(-1px); }
+html body .admin-app .seo-section .seo-tile strong { color: var(--a-ink); font: 800 24px/1 var(--a-font); }
+html body .admin-app .seo-section .seo-tile.is-good strong { color: var(--a-green); }
+html body .admin-app .seo-section .seo-tile.is-warning strong { color: var(--a-amber); }
+html body .admin-app .seo-section .seo-tile.is-error strong { color: var(--a-red); }
+html body .admin-app .seo-section .seo-tile span { color: var(--a-muted); font-size: 12.5px; }
+html body .admin-app .seo-section .seo-columns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; align-items: start; }
+
+/* lists of findings */
+html body .admin-app .seo-section .seo-list, html body .admin-app .seo-section .seo-checks { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
+html body .admin-app .seo-section :is(.seo-list, .seo-checks) li { display: grid; grid-template-columns: 26px minmax(0, 1fr) auto; gap: 12px; align-items: start; padding: 11px 0; border-top: 1px solid var(--a-line); }
+html body .admin-app .seo-section :is(.seo-list, .seo-checks) li:first-child { border-top: 0; padding-top: 2px; }
+html body .admin-app .seo-section .seo-list.is-compact li, html body .admin-app .seo-section .seo-checks li { padding: 9px 0; }
+html body .admin-app .seo-section .seo-list-icon { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: var(--a-surface-2); color: var(--a-muted); }
+html body .admin-app .seo-section li.is-good .seo-list-icon { background: var(--a-green-soft); color: var(--a-green); }
+html body .admin-app .seo-section li.is-warning .seo-list-icon { background: var(--a-amber-soft); color: var(--a-amber); }
+html body .admin-app .seo-section li.is-error .seo-list-icon { background: var(--a-red-soft); color: var(--a-red); }
+html body .admin-app .seo-section li.is-info .seo-list-icon { background: var(--a-blue-soft); color: var(--a-blue); }
+html body .admin-app .seo-section :is(.seo-list, .seo-checks) li strong { display: block; color: var(--a-ink); font-size: 14px; font-weight: 600; line-height: 1.4; }
+html body .admin-app .seo-section :is(.seo-list, .seo-checks) li strong em { margin-left: 6px; color: var(--a-faint); font-size: 11px; font-style: normal; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; }
+html body .admin-app .seo-section :is(.seo-list, .seo-checks) li p { margin: 2px 0 0; color: var(--a-muted); font-size: 13px; line-height: 1.5; }
+html body .admin-app .seo-section .seo-list li .admin-quiet { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 12px; font-size: 13px; white-space: nowrap; }
+
+/* crawler files */
+html body .admin-app .seo-section .seo-files { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+html body .admin-app .seo-section .seo-file { display: grid; gap: 5px; padding: 15px 16px; border: 1px solid var(--a-line); border-radius: 16px; background: var(--a-surface-2); color: inherit; text-decoration: none; transition: border-color .15s ease; }
+html body .admin-app .seo-section .seo-file:hover { border-color: var(--a-red); }
+html body .admin-app .seo-section .seo-file strong { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: var(--a-ink); font-size: 14px; }
+html body .admin-app .seo-section .seo-file code { color: var(--a-red); font-size: 12.5px; }
+html body .admin-app .seo-section .seo-file span { color: var(--a-muted); font-size: 12.5px; line-height: 1.45; }
+
+/* pages & articles */
+html body .admin-app .seo-section .seo-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+html body .admin-app .seo-section .seo-filters { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; }
+html body .admin-app .seo-section .seo-filters button { display: inline-flex; flex: none; align-items: center; gap: 7px; min-height: 36px; padding: 0 14px; border: 1px solid var(--a-line); border-radius: 999px; background: var(--a-surface); color: var(--a-muted); font: 600 13px/1 var(--a-font); cursor: pointer; }
+html body .admin-app .seo-section .seo-filters button em { color: var(--a-faint); font-style: normal; font-weight: 600; }
+html body .admin-app .seo-section .seo-filters button.active { border-color: transparent; background: var(--a-red-soft); color: var(--a-red); }
+html body .admin-app .seo-section .seo-filters button.active em { color: inherit; }
+html body .admin-app .seo-section .seo-search { display: flex; align-items: center; gap: 8px; min-width: min(320px, 100%); padding: 0 14px; border: 1px solid var(--a-line); border-radius: 999px; background: var(--a-surface); color: var(--a-muted); }
+html body .admin-app .seo-section .seo-search input { flex: 1; min-width: 0; min-height: 38px; padding: 0; border: 0; outline: 0; background: transparent; color: var(--a-ink); font: 400 14px/1 var(--a-font); box-shadow: none; }
+html body .admin-app .seo-section .seo-rows { display: grid; gap: 10px; }
+html body .admin-app .seo-section .seo-row { padding: 0; overflow: hidden; }
+html body .admin-app .seo-section .seo-row-head { width: 100%; display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; gap: 14px; padding: 15px 18px; border: 0; background: transparent; text-align: left; cursor: pointer; }
+html body .admin-app .seo-section .seo-row-head:hover { background: var(--a-surface-2); }
+html body .admin-app .seo-section .seo-row-main { min-width: 0; display: grid; gap: 3px; }
+html body .admin-app .seo-section .seo-row-main strong { overflow: hidden; color: var(--a-ink); font: 600 15px/1.35 var(--a-font); text-overflow: ellipsis; white-space: nowrap; }
+html body .admin-app .seo-section .seo-row-main small { overflow: hidden; color: var(--a-muted); font-size: 12.5px; text-overflow: ellipsis; white-space: nowrap; }
+html body .admin-app .seo-section .seo-row-main small b { color: var(--a-ink-2); font-weight: 600; }
+html body .admin-app .seo-section .seo-row-main small i { color: var(--a-amber); font-style: normal; }
+html body .admin-app .seo-section .seo-kind { display: inline-block; margin-right: 8px; padding: 2px 8px; border-radius: 999px; background: var(--a-surface-2); color: var(--a-ink-2); font: 700 10.5px/1.5 var(--a-font); letter-spacing: .05em; text-transform: uppercase; }
+html body .admin-app .seo-section .seo-kind:is(.is-post, .is-ai) { background: var(--a-blue-soft); color: var(--a-blue); }
+html body .admin-app .seo-section .seo-kind:is(.is-project, .is-search) { background: var(--a-green-soft); color: var(--a-green); }
+html body .admin-app .seo-section .seo-kind.is-social { background: var(--a-amber-soft); color: var(--a-amber); }
+html body .admin-app .seo-section .seo-row-meta { color: var(--a-muted); font-size: 13px; white-space: nowrap; }
+html body .admin-app .seo-section .seo-row-toggle { display: grid; color: var(--a-muted); transition: transform .2s ease; }
+html body .admin-app .seo-section .seo-row.is-open .seo-row-toggle { transform: rotate(180deg); }
+html body .admin-app .seo-section .seo-row-body { display: grid; gap: 18px; padding: 4px 18px 20px; border-top: 1px solid var(--a-line); }
+html body .admin-app .seo-section .seo-row-body > .seo-list { padding-top: 12px; }
+html body .admin-app .seo-section .seo-static { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 18px; padding-top: 14px; }
+html body .admin-app .seo-section .seo-static .admin-secondary { display: inline-flex; align-items: center; gap: 8px; }
+html body .admin-app .seo-section .seo-editor { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 26px; align-items: start; padding-top: 14px; }
+html body .admin-app .seo-section .seo-editor-form { display: grid; gap: 14px; }
+html body .admin-app .seo-section .seo-editor-actions, html body .admin-app .seo-section .seo-save { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+html body .admin-app .seo-section :is(.seo-editor-actions, .seo-save) .admin-notice { margin: 0; }
+html body .admin-app .seo-section .seo-counter { display: block; margin-top: 5px; color: var(--a-muted); font-size: 12px; }
+html body .admin-app .seo-section .seo-counter.is-good { color: var(--a-green); }
+html body .admin-app .seo-section .seo-counter:is(.is-short, .is-long) { color: var(--a-amber); }
+html body .admin-app .seo-section .seo-analysis-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin: 18px 0 6px; }
+html body .admin-app .seo-section .seo-analysis-head .seo-label { margin: 0; }
+html body .admin-app .seo-section .seo-analysis-head > span { display: inline-flex; align-items: center; gap: 8px; color: var(--a-muted); font-size: 12.5px; }
+html body .admin-app .seo-section .seo-checks li { grid-template-columns: 24px minmax(0, 1fr); }
+html body .admin-app .seo-section .seo-checks .seo-list-icon { width: 24px; height: 24px; }
+
+/* Google result preview (kept light, as Google shows it) */
+html body .admin-app .seo-section .seo-preview { padding: 16px 18px; border: 1px solid var(--a-line); border-radius: 14px; background: #fff; font-family: Arial, Helvetica, sans-serif; }
+html body .admin-app .seo-section .seo-preview-site { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+html body .admin-app .seo-section .seo-preview-favicon { display: block; width: 28px; height: 28px; flex: none; border: 1px solid #ecedef; border-radius: 50%; background: #120f12; object-fit: cover; }
+html body .admin-app .seo-section .seo-preview-site strong { display: block; color: #202124; font-size: 14px; font-weight: 400; line-height: 1.3; }
+html body .admin-app .seo-section .seo-preview-site small { display: block; overflow: hidden; color: #4d5156; font-size: 12px; line-height: 1.3; text-overflow: ellipsis; white-space: nowrap; }
+html body .admin-app .seo-section .seo-preview-site > div { min-width: 0; }
+html body .admin-app .seo-section .seo-preview-title { margin: 0 0 4px; color: #1a0dab; font-size: 19px; line-height: 1.3; overflow-wrap: anywhere; }
+html body .admin-app .seo-section .seo-preview-description { margin: 0; color: #4d5156; font-size: 14px; line-height: 1.55; overflow-wrap: anywhere; }
+
+/* site pages & verification */
+html body .admin-app .seo-section .seo-page-forms { display: grid; gap: 22px; }
+html body .admin-app .seo-section .seo-page-form { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 24px; align-items: end; padding-top: 20px; border-top: 1px solid var(--a-line); }
+html body .admin-app .seo-section .seo-page-form:first-child { padding-top: 0; border-top: 0; }
+html body .admin-app .seo-section .seo-page-fields { display: grid; gap: 12px; }
+html body .admin-app .seo-section .seo-page-fields h4 { display: flex; align-items: center; gap: 10px; margin: 0; color: var(--a-ink); font: 700 15px/1.3 var(--a-font); }
+html body .admin-app .seo-section .seo-page-fields h4 code { padding: 2px 8px; border-radius: 6px; background: var(--a-surface-2); color: var(--a-muted); font-size: 12px; font-weight: 500; }
+html body .admin-app .seo-section .seo-verify { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
+html body .admin-app .seo-section .admin-field span em { margin-left: 6px; color: var(--a-faint); font-size: 11px; font-style: normal; letter-spacing: .06em; text-transform: uppercase; }
+
+/* redirects, broken links, crawlers */
+html body .admin-app .seo-section .seo-redirect-form { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) 150px auto; align-items: end; gap: 12px; margin-bottom: 4px; }
+html body .admin-app .seo-section .seo-redirect-form .admin-primary { min-height: 46px; white-space: nowrap; }
+html body .admin-app .seo-section .seo-redirect-arrow { display: grid; place-items: center; height: 46px; color: var(--a-muted); }
+html body .admin-app .seo-section .seo-table { display: grid; overflow-x: auto; border: 1px solid var(--a-line); border-radius: 14px; }
+html body .admin-app .seo-section :is(.seo-table-head, .seo-table-row) { display: grid; grid-template-columns: minmax(160px, 1.3fr) minmax(160px, 1.3fr) 110px 150px 44px; align-items: center; gap: 14px; min-width: 640px; padding: 12px 16px; }
+html body .admin-app .seo-section .seo-table.is-broken :is(.seo-table-head, .seo-table-row) { grid-template-columns: minmax(180px, 1.4fr) 90px minmax(140px, 1.2fr) 100px 150px; }
+html body .admin-app .seo-section .seo-table.is-crawlers :is(.seo-table-head, .seo-table-row) { grid-template-columns: minmax(120px, 1fr) 130px 80px minmax(140px, 1.2fr) 150px; }
+html body .admin-app .seo-section .seo-table-head { background: var(--a-surface-2); color: var(--a-muted); font: 700 11px/1.3 var(--a-font); letter-spacing: .08em; text-transform: uppercase; }
+html body .admin-app .seo-section .seo-table-row { border-top: 1px solid var(--a-line); color: var(--a-ink-2); font-size: 13.5px; }
+html body .admin-app .seo-section .seo-table-row code { overflow: hidden; color: var(--a-ink); font-size: 13px; text-overflow: ellipsis; white-space: nowrap; }
+html body .admin-app .seo-section .seo-table-row small { color: var(--a-muted); }
+html body .admin-app .seo-section .seo-clip { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+html body .admin-app .seo-section .seo-row-actions { display: flex; align-items: center; justify-content: flex-end; gap: 6px; }
+html body .admin-app .seo-section .seo-row-actions .admin-quiet { min-height: 32px; padding: 0 12px; font-size: 13px; }
+html body .admin-app .seo-section .seo-icon-button { display: grid; place-items: center; width: 34px; height: 34px; padding: 0; border: 1px solid var(--a-line); border-radius: 50%; background: transparent; color: var(--a-muted); cursor: pointer; }
+html body .admin-app .seo-section .seo-icon-button:hover { border-color: var(--a-red); color: var(--a-red); }
+
+/* monitoring */
+html body .admin-app .seo-section .seo-trend svg { display: block; width: 100%; height: 150px; }
+html body .admin-app .seo-section .seo-trend-grid { stroke: var(--a-line); stroke-width: 1; vector-effect: non-scaling-stroke; }
+html body .admin-app .seo-section .seo-trend-line { fill: none; stroke: var(--a-red); stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+html body .admin-app .seo-section .seo-trend-area { fill: var(--a-red-soft); }
+html body .admin-app .seo-section .seo-trend-dot { fill: var(--a-red); }
+html body .admin-app .seo-section .seo-trend-axis { display: flex; justify-content: space-between; margin-top: 6px; color: var(--a-muted); font-size: 12px; }
+html body .admin-app .seo-section .seo-bars { display: flex; align-items: flex-end; gap: 4px; height: 90px; margin: 0 0 16px; padding: 10px 12px; border-radius: 14px; background: var(--a-surface-2); }
+html body .admin-app .seo-section .seo-bars span { flex: 1; min-width: 4px; max-width: 26px; border-radius: 4px 4px 0 0; background: var(--a-red); opacity: .85; }
+html body .admin-app .seo-section .seo-card-head.has-action .admin-primary { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; }
+
+@media (max-width: 1180px) {
+  html body .admin-app .seo-section .seo-hero { grid-template-columns: auto minmax(0, 1fr); }
+  html body .admin-app .seo-section .seo-tiles { grid-column: 1 / -1; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  html body .admin-app .seo-section .seo-files { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  html body .admin-app .seo-section .seo-redirect-form { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); }
+  html body .admin-app .seo-section .seo-redirect-form .seo-redirect-type { grid-column: 1; }
+}
+@media (max-width: 900px) {
+  html body .admin-app .seo-section :is(.seo-columns, .seo-editor, .seo-page-form, .seo-verify, .seo-static) { grid-template-columns: minmax(0, 1fr); }
+  html body .admin-app .seo-section .seo-static { align-items: start; }
+}
+@media (max-width: 640px) {
+  html body .admin-app .seo-section .seo-hero { grid-template-columns: minmax(0, 1fr); justify-items: start; gap: 18px; }
+  html body .admin-app .seo-section .seo-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); width: 100%; }
+  html body .admin-app .seo-section .seo-files { grid-template-columns: minmax(0, 1fr); }
+  html body .admin-app .seo-section .seo-row-head { grid-template-columns: auto minmax(0, 1fr) auto; padding: 13px 14px; }
+  html body .admin-app .seo-section .seo-row-meta { display: none; }
+  html body .admin-app .seo-section .seo-row-body { padding: 4px 14px 18px; }
+  html body .admin-app .seo-section .seo-redirect-form { grid-template-columns: minmax(0, 1fr); }
+  html body .admin-app .seo-section .seo-redirect-arrow { display: none; }
+  html body .admin-app .seo-section :is(.seo-list, .seo-checks) li { grid-template-columns: 26px minmax(0, 1fr); }
+  html body .admin-app .seo-section .seo-list li .admin-quiet { grid-column: 2; justify-self: start; }
+  html body .admin-app .seo-section .seo-card-head.has-action { flex-direction: column; }
+  html body .admin-app .seo-section .seo-search { width: 100%; }
+}
+
+html body .admin-app .seo-section .seo-search input { border: 0 !important; background: transparent !important; box-shadow: none !important; outline: 0; }
+html body .admin-app .seo-section .seo-search:focus-within { border-color: var(--a-red); box-shadow: var(--a-ring); }
+html body .admin-app .seo-section .seo-table-row .seo-kind { justify-self: start; margin: 0; }
+
+/* ==========================================================================
+   Leads section (shares its list, filter and tile styles with the SEO section)
+   ========================================================================== */
+html body .admin-app .leads-section .leads-heading-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+html body .admin-app .leads-section .leads-export { display: inline-flex; align-items: center; gap: 8px; text-decoration: none; white-space: nowrap; }
+html body .admin-app .leads-section .leads-tiles { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+html body .admin-app .leads-section div.seo-tile { cursor: default; }
+html body .admin-app .leads-section div.seo-tile:hover { transform: none; border-color: var(--a-line); }
+html body .admin-app .leads-section .leads-toolbar-right { display: flex; flex-wrap: nowrap; align-items: center; gap: 10px; }
+html body .admin-app .leads-section .leads-toolbar-right .seo-search { min-width: 260px; }
+html body .admin-app .leads-section .leads-stage-filter { flex: none; }
+html body .admin-app .leads-section .leads-stage-filter select { min-height: 40px; padding: 0 36px 0 14px; border: 1px solid var(--a-line); border-radius: 999px; background-color: var(--a-surface); color: var(--a-ink); font: 600 13px/1 var(--a-font); }
+html body .admin-app .leads-section .lead-row .seo-row-head { grid-template-columns: auto minmax(0, 1fr) auto auto; }
+html body .admin-app .leads-section .lead-avatar { display: grid; place-items: center; width: 42px; height: 42px; flex: none; border: 1px solid var(--a-line-strong); border-radius: 50%; background: var(--a-surface-2); color: var(--a-ink); font: 700 16px/1 var(--a-font); }
+html body .admin-app .leads-section .lead-row.is-open .lead-avatar { border-color: transparent; background: var(--a-red); color: #fff; }
+html body .admin-app .leads-section .seo-row-main strong { display: flex; align-items: center; gap: 10px; }
+html body .admin-app .leads-section .lead-flag { flex: none; padding: 2px 8px; border-radius: 999px; background: var(--a-amber-soft); color: var(--a-amber); font: 700 10.5px/1.5 var(--a-font); font-style: normal; letter-spacing: .05em; text-transform: uppercase; }
+html body .admin-app .leads-section .lead-row-tags { display: flex; align-items: center; gap: 6px; }
+html body .admin-app .leads-section .lead-row-tags .seo-kind { margin: 0; }
+html body .admin-app .leads-section .lead-row-tags time { min-width: 52px; color: var(--a-muted); font-size: 12.5px; text-align: right; white-space: nowrap; }
+html body .admin-app .leads-section .lead-stage { padding: 3px 10px; border-radius: 999px; background: var(--a-surface-2); color: var(--a-ink-2); font: 700 11px/1.5 var(--a-font); white-space: nowrap; }
+html body .admin-app .leads-section .lead-stage.is-new { background: var(--a-blue-soft); color: var(--a-blue); }
+html body .admin-app .leads-section .lead-stage.is-contacted { background: var(--a-amber-soft); color: var(--a-amber); }
+html body .admin-app .leads-section .lead-stage:is(.is-qualified, .is-won) { background: var(--a-green-soft); color: var(--a-green); }
+html body .admin-app .leads-section .lead-stage.is-lost { background: var(--a-red-soft); color: var(--a-red); }
+html body .admin-app .leads-section .lead-detail { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); gap: 28px; align-items: start; padding-top: 16px; }
+html body .admin-app .leads-section .lead-facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 20px; margin-bottom: 16px; }
+html body .admin-app .leads-section .lead-facts span { display: block; margin-bottom: 2px; color: var(--a-muted); font: 700 11px/1.3 var(--a-font); letter-spacing: .08em; text-transform: uppercase; }
+html body .admin-app .leads-section .lead-facts p { margin: 0; color: var(--a-ink); font-size: 14.5px; line-height: 1.45; overflow-wrap: anywhere; }
+html body .admin-app .leads-section .lead-facts a { color: var(--a-red); text-decoration: none; }
+html body .admin-app .leads-section .lead-facts a:hover { text-decoration: underline; }
+html body .admin-app .leads-section .lead-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 20px; }
+html body .admin-app .leads-section .lead-actions :is(.admin-primary, .admin-secondary) { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; text-decoration: none; }
+html body .admin-app .leads-section .lead-stages { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 18px; }
+html body .admin-app .leads-section .lead-stages button { min-height: 36px; padding: 0 14px; border: 1px solid var(--a-line); border-radius: 999px; background: var(--a-surface); color: var(--a-muted); font: 600 13px/1 var(--a-font); cursor: pointer; }
+html body .admin-app .leads-section .lead-stages button:hover { border-color: var(--a-line-strong); color: var(--a-ink); }
+html body .admin-app .leads-section .lead-stages button.active { border-color: transparent; background: var(--a-ink); color: var(--a-surface); }
+html body .admin-app .leads-section .lead-note { margin-bottom: 12px; }
+html body .admin-app .leads-section .lead-timeline { display: grid; gap: 0; margin: 0; padding: 0 0 0 18px; list-style: none; border-left: 2px solid var(--a-line); }
+html body .admin-app .leads-section .lead-timeline li { position: relative; padding: 0 0 18px 6px; }
+html body .admin-app .leads-section .lead-timeline li:last-child { padding-bottom: 0; }
+html body .admin-app .leads-section .lead-timeline li::before { content: ""; position: absolute; left: -25px; top: 4px; width: 12px; height: 12px; border: 2px solid var(--a-surface); border-radius: 50%; background: var(--a-green); }
+html body .admin-app .leads-section .lead-timeline li.is-chat::before { background: var(--a-blue); }
+html body .admin-app .leads-section .lead-timeline li.is-comment::before { background: var(--a-amber); }
+html body .admin-app .leads-section .lead-timeline-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+html body .admin-app .leads-section .lead-timeline-head strong { color: var(--a-ink); font-size: 14px; font-weight: 600; }
+html body .admin-app .leads-section .lead-timeline-head time { flex: none; color: var(--a-muted); font-size: 12px; }
+html body .admin-app .leads-section .lead-timeline p { margin: 4px 0 6px; color: var(--a-ink-2); font-size: 13.5px; line-height: 1.55; overflow-wrap: anywhere; }
+html body .admin-app .leads-section .lead-timeline .seo-link { font-size: 13px; }
+@media (max-width: 1180px) { html body .admin-app .leads-section .leads-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 900px) {
+  html body .admin-app .leads-section .lead-detail { grid-template-columns: minmax(0, 1fr); }
+  html body .admin-app .leads-section .lead-row-tags .seo-kind { display: none; }
+}
+@media (max-width: 640px) {
+  html body .admin-app .leads-section .leads-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); width: 100%; }
+  html body .admin-app .leads-section .lead-row .seo-row-head { grid-template-columns: auto minmax(0, 1fr) auto; }
+  html body .admin-app .leads-section .lead-row-tags { display: none; }
+  html body .admin-app .leads-section .lead-facts { grid-template-columns: minmax(0, 1fr); }
+  html body .admin-app .leads-section .leads-toolbar-right { flex-wrap: wrap; width: 100%; }
+  html body .admin-app .leads-section .leads-stage-filter, html body .admin-app .leads-section .leads-stage-filter select, html body .admin-app .leads-section .leads-toolbar-right .seo-search { width: 100%; min-width: 0; }
+}
+
+/* Sharing image: a wide preview, since the image itself is wide */
+html body .admin-app .upload-file-card.is-wide .upload-file-thumb { width: 152px; height: 80px; border-radius: 10px; object-fit: cover; }
+html body .admin-app .settings-field-note { display: block; margin-top: 8px; color: var(--a-muted); font-size: 12.5px; line-height: 1.5; }
+
+/* ==========================================================================
+   Adjust image panel (opens on every picture upload)
+   ========================================================================== */
+html body .admin-app .image-adjust-overlay { position: fixed; inset: 0; z-index: 1200; display: grid; place-items: center; padding: 20px; background: rgba(10, 9, 12, .66); backdrop-filter: blur(6px); animation: image-adjust-in .18s ease; }
+@keyframes image-adjust-in { from { opacity: 0; } to { opacity: 1; } }
+html body .admin-app .image-adjust-dialog { width: min(760px, 100%); max-height: calc(100dvh - 40px); display: flex; flex-direction: column; overflow: hidden; border: 1px solid var(--a-line); border-radius: 24px; background: var(--a-surface); box-shadow: 0 30px 80px -20px rgba(0, 0, 0, .55); }
+html body .admin-app .image-adjust-head { flex: none; display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; padding: 22px 24px 16px; }
+html body .admin-app .image-adjust-head .admin-kicker { margin: 0 0 6px; }
+html body .admin-app .image-adjust-head h2 { margin: 0 0 4px; color: var(--a-ink); font: 700 21px/1.25 var(--a-font); letter-spacing: -.02em; }
+html body .admin-app .image-adjust-head p:not(.admin-kicker) { margin: 0; color: var(--a-muted); font-size: 13.5px; line-height: 1.5; }
+html body .admin-app .image-adjust-close { flex: none; width: 38px; height: 38px; padding: 0; border: 1px solid var(--a-line); border-radius: 50%; background: transparent; color: var(--a-ink-2); font: 400 22px/1 var(--a-font); cursor: pointer; }
+html body .admin-app .image-adjust-close:hover { border-color: var(--a-line-strong); color: var(--a-ink); }
+html body .admin-app .image-adjust-stage { position: relative; flex: 1 1 auto; height: min(420px, 48dvh); min-height: 220px; margin: 0 24px; overflow: hidden; border-radius: 16px; background-color: #0c0b0e; background-image: linear-gradient(45deg, #17161b 25%, transparent 25%), linear-gradient(-45deg, #17161b 25%, transparent 25%), linear-gradient(45deg, transparent 75%, #17161b 75%), linear-gradient(-45deg, transparent 75%, #17161b 75%); background-size: 22px 22px; background-position: 0 0, 0 11px, 11px -11px, -11px 0; }
+html body .admin-app .image-adjust-surface { position: absolute; inset: 0; overflow: hidden; cursor: grab; touch-action: none; outline: 0; user-select: none; }
+html body .admin-app .image-adjust-surface:active { cursor: grabbing; }
+html body .admin-app .image-adjust-surface:focus-visible { box-shadow: inset 0 0 0 2px var(--a-red); }
+html body .admin-app .image-adjust-surface img { position: absolute; left: 50%; top: 50%; max-width: none; max-height: none; pointer-events: none; user-select: none; will-change: transform; }
+/* Everything outside the frame is dimmed; the frame itself shows the picture at full strength. */
+html body .admin-app .image-adjust-frame { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); border: 2px solid #fff; border-radius: 4px; box-shadow: 0 0 0 4000px rgba(8, 7, 10, .68); pointer-events: none; }
+html body .admin-app .image-adjust-frame.is-round { border-radius: 50%; }
+html body .admin-app .image-adjust-frame i { position: absolute; background: rgba(255, 255, 255, .28); }
+html body .admin-app .image-adjust-frame i:first-child { left: 33.33%; right: 33.33%; top: 0; bottom: 0; border-inline: 1px solid rgba(255, 255, 255, .28); background: none; }
+html body .admin-app .image-adjust-frame i:last-child { top: 33.33%; bottom: 33.33%; left: 0; right: 0; border-block: 1px solid rgba(255, 255, 255, .28); background: none; }
+html body .admin-app .image-adjust-frame.is-round i { display: none; }
+html body .admin-app .image-adjust-loading { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; padding: 20px; color: #b9b6bf; font-size: 14px; text-align: center; }
+html body .admin-app .image-adjust-controls { flex: none; display: grid; gap: 12px; padding: 16px 24px 4px; }
+html body .admin-app .image-adjust-zoom { display: grid; grid-template-columns: 38px minmax(0, 1fr) 38px 52px; align-items: center; gap: 12px; }
+html body .admin-app .image-adjust-zoom button { width: 38px; height: 38px; padding: 0; border: 1px solid var(--a-line); border-radius: 50%; background: var(--a-surface-2); color: var(--a-ink); font: 600 20px/1 var(--a-font); cursor: pointer; }
+html body .admin-app .image-adjust-zoom button:hover:not(:disabled) { border-color: var(--a-red); color: var(--a-red); }
+html body .admin-app .image-adjust-zoom button:disabled { opacity: .4; cursor: default; }
+html body .admin-app .image-adjust-zoom input[type="range"] { width: 100%; height: 28px; margin: 0; padding: 0; border: 0; background: transparent; accent-color: var(--a-red); box-shadow: none; cursor: pointer; }
+html body .admin-app .image-adjust-zoom output { color: var(--a-muted); font: 600 13px/1 var(--a-font); text-align: right; font-variant-numeric: tabular-nums; }
+html body .admin-app .image-adjust-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+html body .admin-app .image-adjust-shapes { display: flex; flex-wrap: wrap; gap: 6px; margin-right: auto; }
+html body .admin-app :is(.image-adjust-shapes button, .image-adjust-tool) { min-height: 34px; padding: 0 13px; border: 1px solid var(--a-line); border-radius: 999px; background: transparent; color: var(--a-muted); font: 600 12.5px/1 var(--a-font); cursor: pointer; }
+html body .admin-app :is(.image-adjust-shapes button, .image-adjust-tool):hover:not(:disabled) { border-color: var(--a-line-strong); color: var(--a-ink); }
+html body .admin-app .image-adjust-shapes button.active { border-color: transparent; background: var(--a-ink); color: var(--a-surface); }
+html body .admin-app .image-adjust-tool { margin-left: auto; }
+html body .admin-app .image-adjust-tool + .image-adjust-tool { margin-left: 0; }
+html body .admin-app .image-adjust-dialog > .admin-notice { margin: 10px 24px 0; }
+html body .admin-app .image-adjust-actions { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 16px 24px 22px; }
+html body .admin-app .image-adjust-spacer { flex: 1; }
+@media (max-width: 640px) {
+  html body .admin-app .image-adjust-overlay { padding: 0; place-items: end stretch; }
+  html body .admin-app .image-adjust-dialog { width: 100%; max-height: 100dvh; border-radius: 22px 22px 0 0; }
+  html body .admin-app .image-adjust-head { padding: 18px 16px 12px; }
+  html body .admin-app .image-adjust-stage { margin: 0 16px; height: min(340px, 42dvh); }
+  html body .admin-app .image-adjust-controls { padding: 14px 16px 4px; }
+  html body .admin-app .image-adjust-actions { padding: 14px 16px 18px; }
+  html body .admin-app .image-adjust-actions :is(.admin-primary, .admin-secondary) { flex: 1; }
+  html body .admin-app .image-adjust-spacer { display: none; }
+}
+
+/* ==========================================================================
+   Bookings section (shares list, tile and tab styles with SEO and Leads)
+   ========================================================================== */
+html body .admin-app .bookings-section .bookings-tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+html body .admin-app .bookings-section .booking-row .seo-row-head { grid-template-columns: auto minmax(0, 1fr) auto auto; }
+html body .admin-app .bookings-section .booking-date { display: grid; justify-items: center; gap: 1px; width: 56px; padding: 7px 0 6px; border: 1px solid var(--a-line-strong); border-radius: 12px; background: var(--a-surface-2); }
+html body .admin-app .bookings-section .booking-date small { color: var(--a-muted); font: 700 10px/1.2 var(--a-font); letter-spacing: .08em; text-transform: uppercase; }
+html body .admin-app .bookings-section .booking-date strong { color: var(--a-ink); font: 800 20px/1.1 var(--a-font); }
+html body .admin-app .bookings-section .booking-row.is-open .booking-date { border-color: transparent; background: var(--a-red); }
+html body .admin-app .bookings-section .booking-row.is-open .booking-date :is(small, strong) { color: #fff; }
+html body .admin-app .bookings-section .booking-status.is-pending { background: var(--a-amber-soft); color: var(--a-amber); }
+html body .admin-app .bookings-section .booking-status:is(.is-confirmed, .is-completed) { background: var(--a-green-soft); color: var(--a-green); }
+html body .admin-app .bookings-section .booking-status:is(.is-cancelled, .is-no_show) { background: var(--a-red-soft); color: var(--a-red); }
+html body .admin-app .bookings-section .booking-notes { margin: 0 0 16px; padding: 13px 15px; border-radius: 12px; background: var(--a-surface-2); color: var(--a-ink-2); font-size: 14px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
+html body .admin-app .bookings-section .booking-actions-list { display: grid; gap: 8px; justify-items: start; }
+html body .admin-app .bookings-section .booking-actions-list > :is(.admin-primary, .admin-secondary, .admin-quiet) { min-height: 40px; }
+html body .admin-app .bookings-section .booking-cancel { width: 100%; display: grid; gap: 10px; padding: 14px; border: 1px solid var(--a-line); border-radius: 14px; background: var(--a-surface-2); }
+html body .admin-app .bookings-section .booking-cancel-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+html body .admin-app .bookings-section .booking-meta { margin-top: 14px; }
+html body .admin-app .bookings-section .booking-next { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 16px; }
+html body .admin-app .bookings-section .booking-next-icon { display: grid; place-items: center; width: 50px; height: 50px; border-radius: 14px; background: var(--a-red-soft); color: var(--a-red); }
+html body .admin-app .bookings-section .booking-next .seo-label { margin: 0 0 3px; }
+html body .admin-app .bookings-section .booking-next strong { display: block; color: var(--a-ink); font: 700 18px/1.3 var(--a-font); }
+html body .admin-app .bookings-section .booking-next div > span { color: var(--a-muted); font-size: 14px; }
+html body .admin-app .bookings-section .booking-next .admin-primary { display: inline-flex; align-items: center; gap: 8px; text-decoration: none; white-space: nowrap; }
+html body .admin-app .bookings-section .booking-toggles { margin-bottom: 18px; }
+html body .admin-app .bookings-section .booking-settings-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 18px; }
+html body .admin-app .bookings-section .booking-settings-grid .is-wide { grid-column: 1 / -1; }
+html body .admin-app .bookings-section .booking-hours { display: grid; margin-top: 20px; border: 1px solid var(--a-line); border-radius: 14px; overflow: hidden; }
+html body .admin-app .bookings-section .booking-hours-row { display: grid; grid-template-columns: 200px minmax(0, 1fr); align-items: center; gap: 16px; min-height: 60px; padding: 8px 16px; border-top: 1px solid var(--a-line); }
+html body .admin-app .bookings-section .booking-hours-row:first-child { border-top: 0; }
+html body .admin-app .bookings-section .booking-hours-row.is-off { background: var(--a-surface-2); }
+html body .admin-app .bookings-section .booking-hours-day { display: flex; align-items: center; gap: 12px; cursor: pointer; }
+html body .admin-app .bookings-section .booking-hours-day strong { color: var(--a-ink); font-size: 14.5px; font-weight: 600; }
+html body .admin-app .bookings-section .booking-hours-times { display: flex; align-items: center; gap: 10px; color: var(--a-muted); font-size: 13.5px; }
+html body .admin-app .bookings-section .booking-hours-times input[type="time"] { width: 132px; min-height: 42px; padding: 0 12px; border: 1px solid var(--a-line-strong); border-radius: 10px; background: var(--a-surface); color: var(--a-ink); font: 500 14px/1 var(--a-font); }
+html body .admin-app .bookings-section .booking-google-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px; }
+html body .admin-app .bookings-section .booking-google-row p { margin: 0; color: var(--a-ink-2); font-size: 14.5px; line-height: 1.5; }
+html body .admin-app .bookings-section .booking-google-row .admin-primary { display: inline-flex; align-items: center; gap: 8px; }
+html body .admin-app .bookings-section .booking-google-setup { color: var(--a-ink-2); font-size: 14px; line-height: 1.6; }
+html body .admin-app .bookings-section .booking-google-setup > p { margin: 0 0 10px; }
+html body .admin-app .bookings-section .booking-google-setup ol { display: grid; gap: 10px; margin: 0 0 14px; padding-left: 20px; }
+html body .admin-app .bookings-section .booking-google-setup a { color: var(--a-red); font-weight: 600; }
+html body .admin-app .bookings-section .booking-google-setup code { padding: 2px 6px; border-radius: 6px; background: var(--a-surface-2); color: var(--a-ink); font-size: 12.5px; overflow-wrap: anywhere; }
+html body .admin-app .bookings-section .booking-uri { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 6px; }
+html body .admin-app .bookings-section .booking-uri .admin-quiet { display: inline-flex; align-items: center; gap: 6px; min-height: 30px; padding: 0 10px; font-size: 12.5px; }
+html body .admin-app .bookings-section .seo-card-head.has-action .lab-mode { flex: none; }
+@media (max-width: 900px) {
+  html body .admin-app .bookings-section .bookings-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  html body .admin-app .bookings-section .booking-settings-grid { grid-template-columns: minmax(0, 1fr); }
+  html body .admin-app .bookings-section .booking-next { grid-template-columns: auto minmax(0, 1fr); }
+  html body .admin-app .bookings-section .booking-next .admin-primary { grid-column: 1 / -1; justify-content: center; }
+}
+@media (max-width: 640px) {
+  html body .admin-app .bookings-section .booking-hours-row { grid-template-columns: minmax(0, 1fr); gap: 8px; padding: 12px 14px; }
+  html body .admin-app .bookings-section .booking-hours-times input[type="time"] { width: 100%; }
+  html body .admin-app .bookings-section .booking-hours-times { width: 100%; }
+  html body .admin-app .bookings-section .booking-row .lead-row-tags { display: flex; }
+  html body .admin-app .bookings-section .booking-row .lead-row-tags .seo-kind { display: none; }
+}
+
+/* ---------------------------------------------------------------- Auto-blog (AI writer) */
+html body .admin-app .autoblog-section .seo-tile strong em { color: var(--a-muted); font-size: .55em; font-style: normal; font-weight: 600; }
+html body .admin-app .autoblog-section .ab-seen { margin: -6px 0 0; }
+html body .admin-app .autoblog-section .ab-filters { display: flex; flex-wrap: wrap; gap: 8px; }
+html body .admin-app .autoblog-section .ab-filters button { min-height: 34px; padding: 0 14px; border: 1px solid var(--a-line-strong); border-radius: 999px; background: transparent; color: var(--a-ink-2); font: 600 13px/1 var(--a-font); cursor: pointer; }
+html body .admin-app .autoblog-section .ab-filters button.active { border-color: var(--a-ink); background: var(--a-ink); color: var(--a-surface); }
+html body .admin-app .autoblog-section .ab-row { position: relative; }
+html body .admin-app .autoblog-section .ab-row .seo-row-head { grid-template-columns: 128px minmax(0, 1fr) auto; }
+html body .admin-app .autoblog-section .ab-row .seo-row-head:disabled { cursor: default; opacity: 1; }
+html body .admin-app .autoblog-section .ab-badge { justify-self: start; padding: 5px 10px; border-radius: 999px; background: var(--a-surface-2); color: var(--a-ink-2); font: 700 11.5px/1.2 var(--a-font); white-space: nowrap; }
+html body .admin-app .autoblog-section .ab-badge.is-good { background: var(--a-green-soft); color: var(--a-green); }
+html body .admin-app .autoblog-section .ab-badge.is-wait { background: var(--a-amber-soft); color: var(--a-amber); }
+html body .admin-app .autoblog-section .ab-badge.is-bad { background: var(--a-red-soft); color: var(--a-red); }
+html body .admin-app .autoblog-section .ab-when { white-space: nowrap; }
+html body .admin-app .autoblog-section .ab-view { display: inline-block; margin: 0 16px 14px 160px; color: var(--a-red); font: 600 13px/1.2 var(--a-font); text-decoration: none; }
+html body .admin-app .autoblog-section .ab-view:hover { text-decoration: underline; }
+html body .admin-app .autoblog-section .ab-detail { display: grid; gap: 6px; margin: 0; padding-left: 18px; color: var(--a-ink-2); font-size: 14px; line-height: 1.55; }
+html body .admin-app .autoblog-section .ab-copy.is-block { display: flex; margin-top: 8px; padding: 10px 12px; border: 1px solid var(--a-line); border-radius: 10px; background: var(--a-surface-2); }
+html body .admin-app .autoblog-section .ab-copy code { flex: 1; min-width: 0; overflow-wrap: anywhere; font-size: 13px; }
+html body .admin-app .autoblog-section .ab-fresh { align-items: flex-start; }
+html body .admin-app .autoblog-section .ab-fresh > div { flex: 1; min-width: 0; }
+html body .admin-app .autoblog-section .ab-keyline { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 0 0 14px; color: var(--a-ink); }
+html body .admin-app .autoblog-section .ab-steps { display: grid; gap: 16px; margin: 0 0 16px; padding-left: 20px; color: var(--a-ink-2); font-size: 14px; line-height: 1.55; }
+html body .admin-app .autoblog-section .ab-steps strong { color: var(--a-ink); }
+html body .admin-app .autoblog-section .ab-tools { display: grid; gap: 12px; margin: 0; padding: 0; list-style: none; }
+html body .admin-app .autoblog-section .ab-tools li { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 14px; color: var(--a-ink-2); font-size: 13.5px; line-height: 1.5; }
+html body .admin-app .autoblog-section .ab-tools code { color: var(--a-ink); font-size: 13px; }
+html body .admin-app .autoblog-section .ab-always { margin: 16px 0 0; }
+@media (max-width: 760px) {
+  html body .admin-app .autoblog-section .ab-row .seo-row-head { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  html body .admin-app .autoblog-section .ab-view { margin-left: 16px; }
+  html body .admin-app .autoblog-section .ab-tools li { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+}

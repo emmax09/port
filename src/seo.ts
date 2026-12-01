@@ -29,6 +29,14 @@ interface StaticMeta { title: string; description: string }
 
 /** Titles and descriptions for the fixed pages. Returns null for any other path. */
 export function staticPageMeta(path: string, content: Record<string, any> = {}): StaticMeta | null {
+  const base = defaultStaticMeta(path, content);
+  if (!base) return null;
+  // Titles and descriptions set in the admin's SEO section win over the built-in ones.
+  const custom = content.seo?.pages?.[path] || {};
+  return { title: String(custom.title || '').trim() || base.title, description: String(custom.description || '').trim() ? plainSummary(custom.description, 320) : base.description };
+}
+
+function defaultStaticMeta(path: string, content: Record<string, any> = {}): StaticMeta | null {
   const profile = content.profile || {};
   const homepage = content.homepage || {};
   const seo = content.seo || {};
@@ -55,11 +63,15 @@ export function staticPageMeta(path: string, content: Record<string, any> = {}):
       title: 'Contact — Start a Website Project',
       description: 'Tell me about the website you need. Send a short enquiry about web design, WordPress or frontend development and get a practical next step.',
     };
+    case '/book': return {
+      title: 'Book a Free Discovery Call',
+      description: 'Pick a time for a free video call about your website project. Choose a day, add your details and get a calendar invitation straight away.',
+    };
     default: return null;
   }
 }
 
-const BREADCRUMB_LABELS: Record<string, string> = { projects: 'Projects', services: 'Services', about: 'About', blog: 'Blog', contact: 'Contact' };
+const BREADCRUMB_LABELS: Record<string, string> = { projects: 'Projects', services: 'Services', about: 'About', blog: 'Blog', contact: 'Contact', book: 'Book a call' };
 
 function breadcrumb(baseUrl: string, path: string, leafName = '') {
   const parts = path.split('/').filter(Boolean);
@@ -100,20 +112,34 @@ export function buildPageSchema({ path, baseUrl, content = {}, project = null, p
   const sameAs = (profile.socials || []).map((item) => item?.url).filter(Boolean);
   const services = (content.services || []).filter((service) => service?.title);
 
-  const website = { '@type': 'WebSite', '@id': siteId, url: `${baseUrl}/`, name: brand, description: home.description, inLanguage: 'en', publisher: { '@id': ownerId } };
+  const brandId = `${baseUrl}/#brand`;
+  const logoUrl = `${baseUrl}/logo-512.png`;
+  const portrait = absolute(profile.photoUrl || '', baseUrl);
+  const website = { '@type': 'WebSite', '@id': siteId, url: `${baseUrl}/`, name: brand, alternateName: brand.replace(/([a-z])([A-Z])/g, '$1 $2'), description: home.description, inLanguage: 'en', publisher: { '@id': owner ? brandId : ownerId } };
+  // The brand as an organisation with its logo. Search engines use this, together with
+  // the site icon, when they show a logo beside the site.
+  const brandNode = {
+    '@type': 'Organization', '@id': brandId, name: brand, url: `${baseUrl}/`,
+    logo: { '@type': 'ImageObject', '@id': `${baseUrl}/#logo`, url: logoUrl, contentUrl: logoUrl, width: 512, height: 512, caption: brand },
+    image: { '@id': `${baseUrl}/#logo` },
+    ...(profile.email ? { email: profile.email } : {}),
+    ...(sameAs.length ? { sameAs } : {}),
+    ...(owner ? { founder: { '@id': ownerId } } : {}),
+  };
   const ownerNode = {
     '@type': owner ? 'Person' : 'Organization',
     '@id': ownerId,
     name: owner || brand,
     url: `${baseUrl}/`,
     ...(owner && profile.role ? { jobTitle: String(profile.role).split(/\s*[·|,]\s*/).filter(Boolean) } : {}),
-    ...(owner ? { worksFor: { '@type': 'Organization', name: brand, url: `${baseUrl}/` } } : {}),
+    ...(owner ? { worksFor: { '@id': brandId } } : { logo: { '@type': 'ImageObject', url: logoUrl, width: 512, height: 512 } }),
+    ...(owner && portrait ? { image: portrait } : {}),
     ...(profile.location ? { address: { '@type': 'PostalAddress', addressLocality: profile.location } } : {}),
     ...(profile.email ? { email: profile.email } : {}),
     ...(sameAs.length ? { sameAs } : {}),
     ...(services.length ? { knowsAbout: services.map((service) => service.title) } : {}),
   };
-  const graph: Record<string, any>[] = [website, ownerNode];
+  const graph: Record<string, any>[] = owner ? [website, brandNode, ownerNode] : [website, ownerNode];
   const pageUrl = `${baseUrl}${path === '/' ? '/' : path}`;
   const serviceNodes = () => services.map((service) => ({
     '@type': 'Service',

@@ -1,3 +1,5 @@
+import { Component } from 'react';
+import type { ReactNode } from 'react';
 import { useEffect, useRef, useState } from 'react';
 export function AdminSpinner({ label = 'Loading', size = 'small', className = '' }) {
   return <span className={`admin-spinner is-${size} ${className}`.trim()} role="status" aria-label={label} />;
@@ -46,4 +48,19 @@ export function AdminLoadingState({ label = 'Loading content', variant = 'rows',
       </div>)}
     </div>
   </div>;
+}
+
+
+/**
+ * Keeps one broken screen from blanking the whole admin. If a section fails to
+ * draw, the rest of the admin stays usable and the section offers to reload.
+ */
+export class AdminSectionBoundary extends Component<{ children: ReactNode; name?: string }, { failed: boolean }> {
+  state = { failed: false };
+  static getDerivedStateFromError() { return { failed: true }; }
+  componentDidCatch(error: unknown) { console.error('Admin section failed to render:', error); }
+  render() {
+    if (!this.state.failed) return this.props.children;
+    return <section className="admin-section"><div className="admin-editor admin-empty-panel" role="alert"><p><strong>This screen ran into a problem and couldn’t be shown.</strong></p><p>The rest of the admin still works. Try again, or open another section from the menu.</p><p><button type="button" className="admin-primary" onClick={() => this.setState({ failed: false })}>Try again</button></p></div></section>;
+  }
 }

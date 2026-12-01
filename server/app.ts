@@ -6,9 +6,11 @@ import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createApiRouter, getUploadDirectory } from './api.ts';
+import { handleCoverUpload, handleMcp } from './autoblog.ts';
 import { all } from './db.ts';
 import { getPublicContent, getPublicPost, getPublicProject, getSetting, mapPost } from './content.ts';
 import { buildPageSchema, pageTitle, plainSummary, staticPageMeta } from '../src/seo.ts';
+import { buildLlmsTxt, buildRss, buildSitemap, findRedirect, getIndexNowKey, headExtras, recordCrawler, recordNotFound } from './seo.ts';
 
 const root = resolve(fileURLToPath(new URL('..', import.meta.url)));
 
@@ -25,6 +27,11 @@ export function createApp({ production = process.env.NODE_ENV === 'production', 
     } },
     crossOriginEmbedderPolicy: false,
   }));
+  // The auto-blog connection for AI clients (see autoblog.ts). Articles and images need a larger body than the rest of the site.
+  app.post('/mcp', express.json({ limit: '8mb', strict: true }), handleMcp);
+  // The banner image for an auto-blog article, sent as a file by the run script.
+  app.post('/mcp/cover/:id', express.raw({ type: ['image/png', 'image/jpeg', 'image/webp', 'application/octet-stream'], limit: '15mb' }), handleCoverUpload);
+  app.all('/mcp', (_req, res) => res.status(405).set('Allow', 'POST').json({ jsonrpc: '2.0', id: null, error: { code: -32000, message: 'Send JSON-RPC messages with POST.' } }));
   app.use(express.json({ limit: '120kb', strict: true }));
   app.use('/api', createApiRouter());
   // The standalone services page was retired; old links go to the homepage section.
@@ -35,25 +42,11 @@ export function createApp({ production = process.env.NODE_ENV === 'production', 
     const adminRule = getAdminPath() === 'admin' ? 'Disallow: /admin\n' : '';
     res.type('text/plain').send(`User-agent: *\nAllow: /\n${adminRule}Disallow: /api/\nSitemap: ${baseUrl}/sitemap.xml\n`);
   });
-  app.get('/sitemap.xml', (req, res) => {
-    const baseUrl = getSiteBaseUrl(req);
-    const settings = getSetting('features', {});
-    const urls = [
-      '/', '/projects', '/about', '/blog', '/contact', '/privacy',
-      ...(settings.termsEnabled && settings.termsBody ? ['/terms'] : []),
-      ...all("SELECT slug, updated_at FROM projects WHERE status = 'published' ORDER BY published_at DESC")
-        .map((row) => [`/projects/${row.slug}`, row.updated_at]),
-      ...all("SELECT slug, updated_at FROM blog_posts WHERE status = 'published' AND (published_at IS NULL OR julianday(published_at) <= julianday('now')) ORDER BY published_at DESC")
-        .map((row) => [`/blog/${row.slug}`, row.updated_at]),
-    ];
-    const escapeXml = (value) => String(value).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;').replaceAll("'", '&apos;');
-    const entries = urls.map((entry) => {
-      const [path, updatedAt] = Array.isArray(entry) ? entry : [entry, ''];
-      const lastmod = updatedAt && !Number.isNaN(Date.parse(updatedAt)) ? `<lastmod>${new Date(updatedAt).toISOString()}</lastmod>` : '';
-      return `<url><loc>${escapeXml(`${baseUrl}${path}`)}</loc>${lastmod}</url>`;
-    }).join('');
-    res.type('application/xml').send(`<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${entries}</urlset>`);
-  });
+  app.get('/sitemap.xml', (req, res) => { recordCrawler(req.get('user-agent') || '', req.path); res.setHeader('Cache-Control', 'no-cache'); return res.type('application/xml').send(buildSitemap(getSiteBaseUrl(req))); });
+  app.get('/rss.xml', (req, res) => { recordCrawler(req.get('user-agent') || '', req.path); return res.type('application/rss+xml').send(buildRss(getSiteBaseUrl(req))); });
+  app.get('/llms.txt', (req, res) => { recordCrawler(req.get('user-agent') || '', req.path); return res.type('text/plain').send(buildLlmsTxt(getSiteBaseUrl(req))); });
+  // The key file that lets search engines trust change notices from this site (IndexNow).
+  app.get(/^\/([a-f0-9]{32})\.txt$/, (req, res, next) => (req.params[0] === getIndexNowKey() ? res.type('text/plain').send(getIndexNowKey()) : next()));
   app.use('/uploads', express.static(getUploadDirectory(), {
     dotfiles: 'deny', index: false, maxAge: production ? '7d' : 0, immutable: production,
     setHeaders(res) { res.setHeader('X-Content-Type-Options', 'nosniff'); res.setHeader('Content-Disposition', 'inline'); },
@@ -68,7 +61,13 @@ export function createApp({ production = process.env.NODE_ENV === 'production', 
       res.redirect(301, `${req.path.replace(/\/+$/, '').replace(/^\/{2,}/, '/') || '/'}${query}`);
     });
     app.get(/^(?!\/api(?:\/|$)|\/uploads(?:\/|$)).*/, (req, res) => {
+      // Moved pages go to their new address before anything else is tried.
+      recordCrawler(req.get('user-agent') || '', req.path);
+      const redirect = findRedirect(req.path);
+      if (redirect) return res.redirect(redirect.status, redirect.to);
       const page = getPageMetadata(req);
+      // Addresses that do not exist are logged, so broken links can be found and fixed.
+      if (page.status === 404) recordNotFound(req.path, req.get('referer') || '');
       return res.status(page.status || 200).type('html').send(renderPageHead(htmlTemplate, page));
     });
   } else {
@@ -101,6 +100,9 @@ interface PageMetadata {
   imageUrl?: string;
   schema?: Record<string, unknown>;
   snapshot?: string;
+  headExtras?: string;
+  updatedAt?: string;
+  publishedAt?: string;
 }
 
 const escapeHtml = (value) => String(value ?? '').replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;').replaceAll("'", '&#39;');
@@ -119,7 +121,7 @@ function getPageMetadata(req: Request): PageMetadata {
 
   const fixed = staticPageMeta(path, content);
   if (fixed) page = { ...fixed, image: seo.socialImage, ...(path === '/' ? { canonicalUrl: `${baseUrl}/` } : {}) };
-  else if (path === '/privacy') page = { title: privacy.title || 'Privacy notice', description: 'How project enquiries and assistant questions are handled.' };
+  else if (path === '/privacy') page = { title: privacy.title || 'Privacy notice', description: 'How this site collects, uses and stores the details you send through project enquiries and the site assistant.' };
   else if (path === '/terms' && features.termsEnabled && features.termsBody) page = { title: features.termsTitle || 'Terms', description: 'Terms for this site.' };
   else if (isAdminPath(path)) page = { title: 'Admin', description: '', noindex: true };
   else {
@@ -143,6 +145,9 @@ function getPageMetadata(req: Request): PageMetadata {
     canonicalUrl: page.canonicalUrl || `${baseUrl}${path}`,
     imageUrl: safeImageUrl(page.image, baseUrl),
     schema: buildPageSchema({ path, baseUrl, content, project, post }),
+    headExtras: headExtras(baseUrl, brand),
+    updatedAt: project?.updatedAt || post?.updatedAt || '',
+    publishedAt: post?.publishedAt || '',
     snapshot: renderSnapshot({ path, content, project, post, page }),
   };
 }
@@ -184,6 +189,8 @@ function renderSnapshot({ path, content, project, post, page }) {
     main = `<h1>${e(page.title)}</h1>${paragraphs(profile.bio || homepage.aboutBody)}${profile.role ? `<p>${e(profile.role)}</p>` : ''}`;
   } else if (path === '/contact') {
     main = `<h1>${e(page.title)}</h1><p>${e(page.description)}</p>${profile.email ? `<p><a href="mailto:${e(profile.email)}">${e(profile.email)}</a></p>` : ''}`;
+  } else if (path === '/book') {
+    main = `<h1>${e(page.title)}</h1><p>${e(page.description)}</p><p><a href="/contact">Send a message instead</a></p>`;
   } else if (project) {
     main = `<h1>${e(project.title)}</h1>${project.projectType ? `<p>${e(project.projectType)}</p>` : ''}${paragraphs(project.summary)}`
       + section('The challenge', paragraphs(project.problem))
@@ -234,6 +241,11 @@ function renderPageHead(template, page) {
   metaName('twitter:description', page.description);
   if (page.imageUrl) metaName('twitter:image', page.imageUrl);
   setTag(/<link\s+rel="canonical"\s+href="[^"]*"\s*\/?>/i, `<link rel="canonical" href="${escapeHtml(page.canonicalUrl)}" />`);
+  if (page.type === 'article') {
+    if (page.publishedAt) metaProperty('article:published_time', new Date(page.publishedAt).toISOString());
+    if (page.updatedAt) metaProperty('article:modified_time', new Date(page.updatedAt).toISOString());
+  }
+  if (page.headExtras) html = html.replace(/<\/head>/i, () => `${page.headExtras}\n</head>`);
   if (page.schema) {
     const json = JSON.stringify(page.schema).replace(/</g, '\\u003c');
     html = html.replace(/<\/head>/i, () => `<script type="application/ld+json" id="page-schema">${json}</script>\n</head>`);

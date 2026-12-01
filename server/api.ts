@@ -1,3 +1,7 @@
+import { autoblogOverview, createAutoblogToken, revokeAutoblogToken, saveAutoblogSettings } from './autoblog.ts';
+import { DAY_LABELS, bookingCalendarFile, completeGoogleConnect, createBooking, deleteBooking, disconnectGoogle, formatWhen, getBookingSettings, googleConnectUrl, googleStatus, listBookings, openSlots, publicBookingInfo, saveBookingSettings, updateBooking } from './bookings.ts';
+import { LEAD_SOURCES, LEAD_STAGES, buildLeads, filterLeads, leadSummary, leadsCsv, saveLeadMeta } from './leads.ts';
+import { EDITABLE_PAGES, changedPaths, indexingStatus, notifySearchEngines, auditSite, checkLiveSite, clearNotFound, crawlerReport, deleteRedirect, getSeoTools, listNotFound, listRedirects, listSnapshots, recordSnapshot, saveRedirect, saveSeoTools, siteBaseUrl, updateContentSeo } from './seo.ts';
 import { Router } from 'express';
 import helmet from 'helmet';
 import multer from 'multer';
@@ -9,7 +13,7 @@ import { getAllSettings, getPublicContent, getPublicPost, getPublicProject, getS
 import { hashPassword, sha256, verifyPassword } from './security.ts';
 import QRCode from 'qrcode';
 import { answerOffline, buildModelContext, getKnowledgeBase, knowledgeStats, looksLikeInjection, sanitizeMessage, sanitizeModelAnswer } from './assistant.ts';
-import { deleteNotifications, getNotificationSettings, listNotifications, mailStatus, markNotificationsRead, NOTIFICATION_TYPES, notify, renderEmail, saveNotificationSettings, sendEmail, unreadSummary, sendInquiryAutoReply } from './notifications.ts';
+import { deleteNotifications, getNotificationSettings, listNotifications, mailStatus, markNotificationsRead, NOTIFICATION_TYPES, notify, renderEmail, saveNotificationSettings, sendEmail, unreadSummary, sendInquiryAutoReply, sendBookingEmail } from './notifications.ts';
 import { generateRecoveryCodes, generateTotpSecret, hashRecoveryCode, otpauthUrl, verifyTotp } from './totp.ts';
 import { archiveResource, deleteInquiry, deleteResource, duplicateProject, HttpError, listAdminResource, saveResource, updateInquiry, updateSettings } from './resources.ts';
 
@@ -376,6 +380,137 @@ function makeAdminRouter() {
   router.get('/notifications/summary', (_req, res) => res.json(unreadSummary()));
   router.post('/notifications/read', (req, res) => res.json({ ok: true, updated: markNotificationsRead({ ids: req.body?.ids, all: req.body?.all === true }), ...unreadSummary() }));
   router.post('/notifications/delete', (req, res) => res.json({ ok: true, deleted: deleteNotifications({ ids: req.body?.ids, read: req.body?.read === true }), ...unreadSummary() }));
+  // What a project or article looked like before a change, so search engines can be told which addresses moved.
+  const seoSnapshot = (resource, id) => {
+    const table = resource === 'projects' ? 'projects' : resource === 'posts' ? 'blog_posts' : '';
+    return table ? one(`SELECT slug, status FROM ${table} WHERE id = ?`, [String(id || '')]) : null;
+  };
+
+  /* ---------------- Bookings (admin) ---------------- */
+  const bookingError = (error, next) => next(error?.status ? new HttpError(error.status, error.message) : error);
+  router.get('/bookings', (_req, res) => res.json({ ...listBookings(), settings: getBookingSettings(), google: googleStatus(), days: DAY_LABELS }));
+  router.put('/bookings/settings', (req, res, next) => {
+    try {
+      const saved = saveBookingSettings(req.body || {});
+      logActivity(req.admin.id, 'updated', 'settings', 'booking', 'Updated booking settings');
+      return res.json(saved);
+    } catch (error) { return bookingError(error, next); }
+  });
+  router.put('/bookings/:id', async (req, res, next) => {
+    try {
+      const { booking, changed, previous } = await updateBooking(String(req.params.id), req.body || {});
+      if (changed) {
+        const settings = getBookingSettings();
+        logActivity(req.admin.id, 'updated', 'booking', booking.id, `Marked the call with ${booking.name} as ${changed.replace('_', ' ')}`);
+        // The visitor is told when a call is confirmed or cancelled; other changes are internal.
+        if (changed === 'cancelled' && ['pending', 'confirmed'].includes(previous) && req.body?.notify !== false) announceBookingChange(booking, settings, 'cancelled');
+        if (changed === 'confirmed' && ['pending', 'cancelled'].includes(previous)) announceBookingChange(booking, settings, 'confirmed');
+      }
+      return res.json(booking);
+    } catch (error) { return bookingError(error, next); }
+  });
+  router.delete('/bookings/:id', (req, res, next) => {
+    try {
+      const removed = deleteBooking(String(req.params.id));
+      logActivity(req.admin.id, 'deleted', 'booking', removed.id, `Deleted the booking for ${removed.name}`);
+      return res.json({ ok: true });
+    } catch (error) { return bookingError(error, next); }
+  });
+  router.post('/bookings/google/connect', (req, res, next) => {
+    try { return res.json({ url: googleConnectUrl(req.admin.id) }); } catch (error) { return bookingError(error, next); }
+  });
+  router.post('/bookings/google/disconnect', (req, res) => {
+    disconnectGoogle();
+    logActivity(req.admin.id, 'updated', 'settings', 'booking', 'Disconnected Google Calendar');
+    return res.json(googleStatus());
+  });
+
+  /* ---------------- Auto-blog (the MCP connection for AI writers) ---------------- */
+  router.get('/autoblog', (_req, res) => res.json(autoblogOverview()));
+  router.put('/autoblog/settings', (req, res, next) => {
+    try {
+      saveAutoblogSettings(req.body || {});
+      logActivity(req.admin.id, 'updated', 'settings', 'autoblog', 'Updated auto-blog settings');
+      return res.json(autoblogOverview());
+    } catch (error) { return next(error?.status ? new HttpError(error.status, error.message) : error); }
+  });
+  router.post('/autoblog/token', (req, res) => {
+    const token = createAutoblogToken();
+    logActivity(req.admin.id, 'created', 'settings', 'autoblog', 'Created a new auto-blog access key');
+    res.setHeader('Cache-Control', 'no-store');
+    return res.status(201).json({ ...autoblogOverview(), newToken: token });
+  });
+  router.delete('/autoblog/token', (req, res) => {
+    revokeAutoblogToken();
+    logActivity(req.admin.id, 'deleted', 'settings', 'autoblog', 'Removed the auto-blog access key');
+    return res.json(autoblogOverview());
+  });
+
+  /* ---------------- Leads ---------------- */
+  router.get('/leads', (_req, res) => {
+    const leads = buildLeads();
+    return res.json({ leads, summary: leadSummary(leads), stages: LEAD_STAGES.map(([key, label]) => ({ key, label })), sources: LEAD_SOURCES.map(([key, label]) => ({ key, label })) });
+  });
+  router.put('/leads/:email', (req, res, next) => {
+    try {
+      const saved = saveLeadMeta(String(req.params.email), req.body || {});
+      logActivity(req.admin.id, 'updated', 'lead', saved.email, `Updated lead ${saved.email}`);
+      return res.json(saved);
+    } catch (error) { return next(error?.status ? new HttpError(error.status, error.message) : error); }
+  });
+  router.get('/leads/export.csv', (req, res) => {
+    const leads = filterLeads(buildLeads(), { source: String(req.query.source || ''), stage: String(req.query.stage || ''), q: String(req.query.q || '') });
+    logActivity(req.admin.id, 'exported', 'lead', '', `Exported ${leads.length} lead${leads.length === 1 ? '' : 's'} to a spreadsheet file`);
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename="leads-${new Date().toISOString().slice(0, 10)}.csv"`);
+    res.setHeader('Cache-Control', 'no-store');
+    return res.send(leadsCsv(leads));
+  });
+
+  /* ---------------- SEO ---------------- */
+  const seoError = (error, next) => next(error?.status ? new HttpError(error.status, error.message) : error);
+  router.get('/seo/overview', (_req, res, next) => {
+    try {
+      const audit = auditSite(siteBaseUrl());
+      recordSnapshot(audit);
+      return res.json({ ...audit, history: listSnapshots(90), crawlers: crawlerReport(30), indexing: indexingStatus(), counts: { redirects: listRedirects().length, notFound: listNotFound().length } });
+    } catch (error) { return seoError(error, next); }
+  });
+  router.get('/seo/tools', (_req, res) => res.json({ ...getSeoTools(), editablePages: EDITABLE_PAGES.map(([path, label]) => ({ path, label })) }));
+  router.put('/seo/tools', (req, res, next) => {
+    try {
+      const saved = saveSeoTools(req.body || {});
+      logActivity(req.admin.id, 'updated', 'settings', 'seo', 'Updated SEO page settings');
+      return res.json(saved);
+    } catch (error) { return seoError(error, next); }
+  });
+  router.put('/seo/content/:kind/:id', (req, res, next) => {
+    try {
+      const saved = updateContentSeo(String(req.params.kind), String(req.params.id), req.body || {});
+      logActivity(req.admin.id, 'updated', req.params.kind === 'post' ? 'post' : 'project', saved.id, `Updated search settings for “${saved.title}”`);
+      return res.json({ ok: true });
+    } catch (error) { return seoError(error, next); }
+  });
+  router.get('/seo/redirects', (_req, res) => res.json({ items: listRedirects() }));
+  router.post('/seo/redirects', (req, res, next) => {
+    try {
+      const saved = saveRedirect(req.body || {});
+      logActivity(req.admin.id, 'created', 'redirect', saved.id, `Redirected ${saved.from} to ${saved.to}`);
+      return res.status(201).json(saved);
+    } catch (error) { return seoError(error, next); }
+  });
+  router.delete('/seo/redirects/:id', (req, res) => {
+    deleteRedirect(String(req.params.id));
+    logActivity(req.admin.id, 'deleted', 'redirect', String(req.params.id), 'Removed a redirect');
+    return res.json({ ok: true });
+  });
+  router.get('/seo/not-found', (_req, res) => res.json({ items: listNotFound() }));
+  router.post('/seo/not-found/clear', (req, res) => { clearNotFound(String(req.body?.path || '')); return res.json({ ok: true }); });
+  router.get('/seo/crawlers', (req, res) => res.json(crawlerReport(Math.min(120, Math.max(7, Number(req.query.days) || 30)))));
+  router.post('/seo/live-check', limiter('seo-live-check', 12, 10 * 60 * 1000), async (_req, res, next) => {
+    try { return res.json(await checkLiveSite()); } catch (error) { return seoError(error, next); }
+  });
+
   router.get('/notifications/settings', (_req, res) => {
     res.json({ ...getNotificationSettings(), mail: mailStatus(), types: Object.entries(NOTIFICATION_TYPES).map(([key, value]) => ({ key, label: value.label, hint: value.hint })) });
   });
@@ -685,18 +820,30 @@ function makeAdminRouter() {
   });
 
   router.post('/resources/:resource', (req, res, next) => {
-    try { return res.status(201).json(saveResource(req.params.resource, null, req.body, req.admin.id)); } catch (error) { return next(error); }
+    try {
+      const saved = saveResource(req.params.resource, null, req.body, req.admin.id);
+      notifySearchEngines(changedPaths(req.params.resource, null, saved));
+      return res.status(201).json(saved);
+    } catch (error) { return next(error); }
   });
 
   router.put('/resources/:resource/:id', (req, res, next) => {
     try {
       if (req.params.resource === 'inquiries') return res.json(updateInquiry(req.params.id, req.body || {}, req.admin.id));
-      return res.json(saveResource(req.params.resource, req.params.id, req.body, req.admin.id));
+      const before = seoSnapshot(req.params.resource, req.params.id);
+      const saved = saveResource(req.params.resource, req.params.id, req.body, req.admin.id);
+      notifySearchEngines(changedPaths(req.params.resource, before, saved));
+      return res.json(saved);
     } catch (error) { return next(error); }
   });
 
   router.delete('/resources/:resource/:id/permanent', (req, res, next) => {
-    try { return res.json(deleteResource(req.params.resource, req.params.id, req.admin.id)); } catch (error) { return next(error); }
+    try {
+      const before = seoSnapshot(req.params.resource, req.params.id);
+      const result = deleteResource(req.params.resource, req.params.id, req.admin.id);
+      notifySearchEngines(changedPaths(req.params.resource, before, null));
+      return res.json(result);
+    } catch (error) { return next(error); }
   });
   router.post('/resources/projects/:id/duplicate', (req, res, next) => {
     try { return res.status(201).json(duplicateProject(req.params.id, req.admin.id)); } catch (error) { return next(error); }
@@ -704,7 +851,10 @@ function makeAdminRouter() {
   router.delete('/resources/:resource/:id', (req, res, next) => {
     try {
       if (req.params.resource === 'inquiries') return res.json(deleteInquiry(req.params.id, req.admin.id));
-      return res.json(archiveResource(req.params.resource, req.params.id, req.admin.id));
+      const before = seoSnapshot(req.params.resource, req.params.id);
+      const result = archiveResource(req.params.resource, req.params.id, req.admin.id);
+      notifySearchEngines(changedPaths(req.params.resource, before, null));
+      return res.json(result);
     } catch (error) { return next(error); }
   });
 
@@ -890,6 +1040,13 @@ function adminChatList() {
   };
 }
 
+// Emails the visitor when the owner confirms or cancels their call.
+function announceBookingChange(booking, settings, kind: 'confirmed' | 'cancelled') {
+  const profile: any = getSetting('profile', {});
+  const file = bookingCalendarFile(booking, { title: settings.title, organizerEmail: profile.email || '', brand: profile.brandName || 'codecSTUDIO', cancelled: kind === 'cancelled' });
+  sendBookingEmail(kind, { booking, callTitle: settings.title, duration: settings.duration, when: formatWhen(booking.startsAt, booking.visitorTimezone || settings.timezone) }, file);
+}
+
 export function createApiRouter() {
   const router = Router();
 
@@ -975,6 +1132,45 @@ export function createApiRouter() {
     const features = getSetting('features', {});
     if (!features.termsEnabled || !features.termsBody) return res.status(404).json({ error: 'Terms are not configured.' });
     return res.json({ title: features.termsTitle || 'Terms', body: features.termsBody });
+  });
+
+  /* ---------------- Bookings (public) ---------------- */
+  // Everything the visitor's booking is told to both sides: emails, the calendar file and the admin alert.
+  const announceBooking = (booking, settings, kind: 'confirmed' | 'pending' | 'cancelled') => {
+    const details = { booking, callTitle: settings.title, duration: settings.duration, when: formatWhen(booking.startsAt, booking.visitorTimezone || settings.timezone) };
+    const profile: any = getSetting('profile', {});
+    const file = kind === 'pending' ? '' : bookingCalendarFile(booking, { title: settings.title, organizerEmail: profile.email || '', brand: profile.brandName || 'codecSTUDIO', cancelled: kind === 'cancelled' });
+    sendBookingEmail(kind, details, file);
+  };
+  router.get('/public/booking', (_req, res) => res.json(publicBookingInfo()));
+  router.get('/public/booking/slots', limiter('booking-slots', 90, 10 * 60 * 1000), async (_req, res, next) => {
+    try {
+      const { settings, slots } = await openSlots();
+      res.setHeader('Cache-Control', 'no-store');
+      return res.json({ slots, duration: settings.duration, timezone: settings.timezone });
+    } catch (error) { return next(error); }
+  });
+  router.post('/public/booking', requireSameOrigin, limiter('booking', 12, 60 * 60 * 1000), async (req, res, next) => {
+    try {
+      const body = req.body || {};
+      // Quietly accept automated submissions without saving them.
+      if (typeof body.website === 'string' && body.website.trim()) return res.status(201).json({ ok: true, status: 'confirmed' });
+      const { booking, settings } = await createBooking(body);
+      const mine = formatWhen(booking.startsAt, settings.timezone);
+      notify('booking', {
+        title: `${booking.status === 'pending' ? 'Call requested' : 'Call booked'}: ${booking.name}`, body: `${mine.date} at ${mine.time}${booking.topic ? ` · ${booking.topic}` : ''}`, entityId: booking.id, meta: { name: booking.name, email: booking.email },
+        email: { subject: `${booking.status === 'pending' ? 'Call requested' : 'New call booked'}: ${booking.name}, ${mine.date}`, title: `${booking.name} ${booking.status === 'pending' ? 'requested' : 'booked'} a call`, intro: booking.status === 'pending' ? 'Confirm or decline it in your admin.' : booking.meetUrl ? 'It is in your Google Calendar with a Meet link.' : 'It is saved in your admin.',
+          rows: [['When', `${mine.date}, ${mine.time} (${mine.zone})`], ['Name', booking.name], ['Email', booking.email], ['Phone', booking.phone || 'Not given'], ['Topic', booking.topic || 'Not given'], ['Call link', booking.meetUrl || 'Not created']], message: booking.notes, replyTo: booking.email, button: 'Open bookings' },
+      });
+      announceBooking(booking, settings, booking.status === 'pending' ? 'pending' : 'confirmed');
+      return res.status(201).json({ ok: true, status: booking.status, startsAt: booking.startsAt, endsAt: booking.endsAt, meetUrl: booking.meetUrl, title: settings.title, duration: settings.duration });
+    } catch (error) { return next(error?.status ? new HttpError(error.status, error.message) : error); }
+  });
+  // Google sends the owner back here after they approve calendar access. The one-time code
+  // in the address proves who started it, because the sign-in cookie is not sent on this hop.
+  router.get('/integrations/google/callback', limiter('google-callback', 20, 10 * 60 * 1000), async (req, res) => {
+    const target = await completeGoogleConnect({ code: String(req.query.code || ''), state: String(req.query.state || ''), error: String(req.query.error || '') });
+    return res.redirect(302, target);
   });
 
   router.post('/public/inquiries', requireSameOrigin, limiter('inquiries', 5, 60 * 60 * 1000), async (req, res, next) => {

@@ -1,8 +1,10 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { useScrollProgress, useScrollReveal } from './scrollReveal.ts';
 import { useSiteInteractions } from './interactions.ts';
+import { HomePreloader } from './Preloader.tsx';
 import { checkEmail, checkName, ProcessOverlay, useProcess } from './ProcessOverlay.tsx';
 import { ChatRichText } from './ChatRichText.tsx';
+import { BookingButton, BookingCallout, BookingPage } from './Booking.tsx';
 import { cleanAmount, currencyOptions, currencySymbol, defaultCurrency, formatAmount } from './currency.ts';
 const siteTone = () => (typeof document !== 'undefined' && document.querySelector('.portfolio-app')?.getAttribute('data-theme') === 'light' ? 'light' : 'dark');
 import { apiRequest, prettyDate } from './api.ts';
@@ -246,7 +248,7 @@ function Header({ content, pathname, theme, onToggleTheme }) {
           <a href={home && content?.services?.length ? '#pricing' : '/#pricing'} onClick={closeMenu}>Pricing</a>
           <a href="/blog" aria-current={journalActive ? 'page' : undefined} onClick={closeMenu}>Blog</a>
           <div className="nav-actions">
-            <SharedActionButton variant="header" href={home ? '#contact' : '/contact'} onClick={closeMenu} label="Let’s Talk" icon={<svg viewBox="0 0 20 20"><path d="M3.5 3h13a1 1 0 0 1 1 1v9.5a1 1 0 0 1-1 1H9l-5.5 3V4a1 1 0 0 1 0-1Z" /></svg>} />
+            <SharedActionButton variant="header" href="/contact" onClick={closeMenu} label="Let’s Talk" icon={<svg viewBox="0 0 20 20"><path d="M3.5 3h13a1 1 0 0 1 1 1v9.5a1 1 0 0 1-1 1H9l-5.5 3V4a1 1 0 0 1 0-1Z" /></svg>} />
             <ThemeToggle theme={theme} onToggle={onToggleTheme} className="theme-toggle-desktop" />
           </div>
         </nav>
@@ -315,7 +317,7 @@ function Hero({ content }) {
           <h2 className="hero-role hero-role-typed" aria-label={roleList.join(', ')}><span className="hero-role-prompt" aria-hidden="true">&gt;</span><span className="hero-role-text" aria-hidden="true">{typedRole}</span><span className="hero-role-caret" aria-hidden="true" /></h2>
           <p className="hero-summary">{heroDescriptionParts.map((part, index) => index % 2 === 1 ? <strong key={`hero-copy-${index}`}>{part}</strong> : part)}</p>
           <div className="hero-cta-row">
-            <SharedActionButton variant="hero" href="#contact" label={home.primaryAction || 'Start a Project'} icon={<svg viewBox="0 0 24 24"><path d="M12 19V5m0 0 6 6m-6-6-6 6" /></svg>} />
+            <SharedActionButton variant="hero" href="/contact" label={home.primaryAction || 'Start a Project'} icon={<svg viewBox="0 0 24 24"><path d="M12 19V5m0 0 6 6m-6-6-6 6" /></svg>} />
             <a className="hero-cta hero-cta-secondary" href="#portfolio">{home.secondaryAction || 'View My Work'} <span aria-hidden="true">↗</span></a>
             {profile.resumeUrl && <a className="hero-cta hero-cta-secondary hero-cta-cv" href={profile.resumeUrl} target="_blank" rel="noreferrer" download={profile.resumeUrl.startsWith('/uploads/') ? `${(ownerName || 'cv').replace(/\s+/g, '-')}-CV.pdf` : undefined}>Download CV <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 19.5h14" /></svg></a>}
           </div>
@@ -571,7 +573,7 @@ function AboutSection({ content, id = 'about', compact = false }) {
   const serviceCount = content.services?.length || 0;
   const overviewStats = [
     { value: '100+', label: 'Projects completed' },
-    { value: '3+', label: 'Years of experience' },
+    { value: '4+', label: 'Years of experience' },
     { value: '100%', label: 'Customer satisfaction' },
     { value: String(serviceCount).padStart(2, '0'), label: 'Services offered' },
   ];
@@ -678,12 +680,6 @@ function TestimonialsSection({ testimonials }) {
   return <section className="testimonials-section section-wrap" aria-labelledby="testimonials-title"><div className="testimonial-heading"><p className="eyebrow">CLIENT NOTES</p><h2 id="testimonials-title">Good work is a team effort<span>.</span></h2></div><div className="testimonial-grid">{testimonials.map((item) => <figure className="testimonial-card" key={item.id}><span className="testimonial-mark" aria-hidden="true">“</span><blockquote>{item.quote}</blockquote><figcaption><span className="testimonial-avatar" aria-hidden="true">{(item.author || '?').trim().slice(0, 1).toUpperCase()}</span><span className="testimonial-person"><strong>{item.author}</strong>{(item.role || item.organization) && <span>{[item.role, item.organization].filter(Boolean).join(' · ')}</span>}</span></figcaption></figure>)}</div></section>;
 }
 
-function PartnerSection({ projects = [] }) {
-  const partners = [...new Set(projects.filter((project) => project.clientApproved && project.clientLabel).map((project) => project.clientLabel))];
-  if (!partners.length) return null;
-  return <section className="partner-section" aria-labelledby="partner-title"><div className="section-wrap"><div className="partner-heading"><p className="eyebrow">Selected collaborations</p><h2 id="partner-title">Good work grows through collaboration.</h2></div><div className="partner-list" aria-label="Approved client names">{partners.map((partner) => <span className="partner-name" key={partner}>{partner}</span>)}</div></div></section>;
-}
-
 function PricingSection({ services = [] }) {
   const serviceNames = [...new Set(services.map((service) => service.title).filter(Boolean))];
   if (!serviceNames.length) return null;
@@ -722,7 +718,7 @@ function FaqSection({ faqs = [] }) {
         return <details className="faq-item" key={faq.id || faq.question}><summary><span className="faq-number">{String(number).padStart(2, '0')}</span><span className="faq-question">{faq.question}</span><span className="faq-toggle" aria-hidden="true">+</span></summary><div className="faq-answer">{faq.answer.split(/\n{2,}/).map((paragraph, paragraphIndex) => <p key={`${faq.id || faq.question}-${paragraphIndex}`}>{paragraph}</p>)}</div></details>;
       })}</div>)}</div>
     </div>
-    <div className="section-wrap faq-closing"><div><p className="eyebrow">STILL HAVE SOMETHING IN MIND?</p><h3>Have a project in mind? Let’s make it happen.</h3><p>Whether you’re starting from scratch, improving an existing website, or looking for a developer to bring your designs to life, I’d love to learn more about what you’re building.</p></div><SharedActionButton href="#contact" label="Let’s Discuss Your Project" iconClassName="project-button-arrow-diagonal" /></div>
+    <div className="section-wrap faq-closing"><div><p className="eyebrow">STILL HAVE SOMETHING IN MIND?</p><h3>Have a project in mind? Let’s make it happen.</h3><p>Whether you’re starting from scratch, improving an existing website, or looking for a developer to bring your designs to life, I’d love to learn more about what you’re building.</p></div><SharedActionButton href="/contact" label="Let’s Discuss Your Project" iconClassName="project-button-arrow-diagonal" /></div>
   </section>;
 }
 
@@ -758,7 +754,7 @@ function ContactBlock({ content }) {
       <div className="section-wrap contact-wrap">
         <div className="contact-top"><p className="eyebrow">Contact</p></div>
         <div className="contact-content">
-          <div className="contact-form-area"><div className="contact-form-heading"><h2 id="contact-title">{heading}</h2><p>Tell me a little about what you’re planning. I’ll get back to you about a good next step.</p></div><InquiryForm services={content.services || []} /></div>
+          <div className="contact-form-area"><div className="contact-form-heading"><h2 id="contact-title">{heading}</h2><p>Tell me a little about what you’re planning. I’ll get back to you about a good next step.</p></div><BookingCallout /><InquiryForm services={content.services || []} /></div>
         </div>
       </div>
     </section>
@@ -768,7 +764,7 @@ function ContactBlock({ content }) {
 function Footer({ content }) {
   const email = content.profile?.email;
   const socials = content.profile?.socials || [];
-  return <footer className="site-footer"><div className="section-wrap footer-inner"><div className="footer-main"><Brand name={content.profile?.brandName || 'codecSTUDIO'} footer /><p>Thoughtful design. Clear communication. Solid builds.</p></div><div className="footer-bottom"><span>© {new Date().getFullYear()} {content.profile?.brandName || 'codecSTUDIO'}</span></div><div className="footer-contact">{email && <a href={`mailto:${email}`}>{email}</a>}{socials.map((item) => <a href={item.url} key={`${item.label}-${item.url}`} target="_blank" rel="noreferrer">{item.label} ↗</a>)}<a href="/privacy">Privacy</a>{content.features?.termsEnabled && <a href="/terms">Terms</a>}</div></div></footer>;
+  return <footer className="site-footer"><div className="section-wrap footer-inner"><div className="footer-main"><Brand name={content.profile?.brandName || 'codecSTUDIO'} footer /><p>Thoughtful design. Clear communication. Solid builds.</p></div><div className="footer-bottom"><span>© {new Date().getFullYear()} {content.profile?.brandName || 'codecSTUDIO'}</span></div><div className="footer-contact">{email && <a href={`mailto:${email}`}>{email}</a>}{socials.map((item) => <a href={item.url} key={`${item.label}-${item.url}`} target="_blank" rel="noreferrer">{item.label} ↗</a>)}<BookingButton className="footer-booking">Book a call</BookingButton><a href="/privacy">Privacy</a>{content.features?.termsEnabled && <a href="/terms">Terms</a>}</div></div></footer>;
 }
 
 const INQUIRY_BUDGETS = ['Under $500', '$500 – $1,500', '$1,500 – $3,000', '$3,000 – $5,000', '$5,000 – $10,000', '$10,000+', 'Not sure yet'];
@@ -859,6 +855,11 @@ function InquiryForm({ services }) {
   );
 }
 
+function BookingRoute({ theme }) {
+  useStaticPageMeta('/book');
+  return <><BookingPage tone={theme === 'light' ? 'light' : 'dark'} /><PageSchema /></>;
+}
+
 function ContactPage({ content }) {
   useStaticPageMeta('/contact');
   const email = content.profile?.email;
@@ -872,6 +873,7 @@ function ContactPage({ content }) {
 }
 
 const PROJECTS_PER_PAGE = 9;
+const POSTS_PER_PAGE = 12;
 const pageFromUrl = () => Math.max(1, Number.parseInt(new URLSearchParams(window.location.search).get('page') || '1', 10) || 1);
 
 function pageNumbers(current, last) {
@@ -881,10 +883,10 @@ function pageNumbers(current, last) {
   return sorted.flatMap((page, index) => (index && page - sorted[index - 1] > 1 ? ['gap-' + page, page] : [page]));
 }
 
-function ProjectsPagination({ page, pageCount, onChange }) {
+function ProjectsPagination({ page, pageCount, onChange, label = 'Projects pages' }) {
   if (pageCount <= 1) return null;
   return (
-    <nav className="projects-pagination" aria-label="Projects pages">
+    <nav className="projects-pagination" aria-label={label}>
       <button type="button" className="pagination-step" onClick={() => onChange(page - 1)} disabled={page <= 1} aria-label="Previous page">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6" /></svg><span>Previous</span>
       </button>
@@ -924,7 +926,7 @@ function ProjectsPage({ content }) {
   };
 
   const visible = projects.slice((current - 1) * PROJECTS_PER_PAGE, current * PROJECTS_PER_PAGE);
-  return <main id="main" className="public-page projects-page"><ProjectsSection projects={visible} total={projects.length} all footer={<ProjectsPagination page={current} pageCount={pageCount} onChange={goTo} />} /><PageSchema /></main>;
+  return <main id="main" className="public-page projects-page"><h1 className="sr-only">{staticPageMeta('/projects', content)?.title || 'Projects'}</h1><ProjectsSection projects={visible} total={projects.length} all footer={<ProjectsPagination page={current} pageCount={pageCount} onChange={goTo} />} /><PageSchema /></main>;
 }
 
 function projectVideoEmbed(value) {
@@ -1062,7 +1064,7 @@ function ProjectDetailPage({ slug }) {
           <p className="cs-summary">{project.summary}</p>
           <div className="cs-actions">
             {project.liveUrl && <a className="cs-btn cs-btn-primary" href={project.liveUrl} target="_blank" rel="noreferrer">Visit live site {arrow}</a>}
-            <a className="cs-btn cs-btn-ghost" href="/#contact">Start a similar project</a>
+            <a className="cs-btn cs-btn-ghost" href="/contact">Start a similar project</a>
           </div>
         </div>
         <dl className="cs-facts">
@@ -1096,7 +1098,7 @@ function ProjectDetailPage({ slug }) {
     <section className="cs-cta">
       <div><h2>Have a project like this in mind?</h2><p>Tell me about your business and goals, and I’ll suggest the right next step.</p></div>
       <div className="cs-actions">
-        <a className="cs-btn cs-btn-primary" href="/#contact">Let’s talk {arrow}</a>
+        <a className="cs-btn cs-btn-primary" href="/contact">Let’s talk {arrow}</a>
         {project.liveUrl && <a className="cs-btn cs-btn-ghost" href={project.liveUrl} target="_blank" rel="noreferrer">Visit {host || 'live site'}</a>}
         {project.sourceUrl && <a className="cs-btn cs-btn-ghost" href={project.sourceUrl} target="_blank" rel="noreferrer">Source code</a>}
         {project.videoUrl && <a className="cs-btn cs-btn-ghost" href={project.videoUrl} target="_blank" rel="noreferrer">Watch video</a>}
@@ -1117,12 +1119,10 @@ function ProjectDetailPage({ slug }) {
 function BlogIndexPage() {
   const brand = useContext(BrandContext);
   const { data: loadedPosts, state } = useLivePublicData('/public/posts', 'error');
-  const articleTrackRef = useRef<HTMLDivElement>(null);
+  const libraryRef = useRef<HTMLElement>(null);
   const posts = Array.isArray(loadedPosts) ? loadedPosts : [];
   const [activeCategory, setActiveCategory] = useState('All');
   const [search, setSearch] = useState('');
-  const [canScrollArticlesBack, setCanScrollArticlesBack] = useState(false);
-  const [canScrollArticlesForward, setCanScrollArticlesForward] = useState(false);
   const categories = useMemo(() => ['All', ...new Set<string>(posts.flatMap((post) => Array.isArray(post.categories) ? post.categories : []))], [posts]);
   const filteredPosts = useMemo(() => {
     const query = search.trim().toLocaleLowerCase();
@@ -1135,28 +1135,32 @@ function BlogIndexPage() {
   }, [posts, activeCategory, search]);
   const showFeatured = activeCategory === 'All' && !search.trim() && posts.length > 0;
   const visiblePosts = showFeatured ? filteredPosts.slice(1) : filteredPosts;
-  const syncArticleCarousel = useCallback(() => {
-    const track = articleTrackRef.current;
-    if (!track) return;
-    const maxScroll = track.scrollWidth - track.clientWidth;
-    setCanScrollArticlesBack(track.scrollLeft > 2);
-    setCanScrollArticlesForward(maxScroll > 2 && track.scrollLeft < maxScroll - 2);
-  }, []);
-  const moveArticleCarousel = (direction: number) => {
-    const track = articleTrackRef.current;
-    const firstCard = track?.firstElementChild as HTMLElement | null;
-    if (!track || !firstCard) return;
-    const gap = Number.parseFloat(getComputedStyle(track).columnGap) || 0;
-    track.scrollBy({ left: (firstCard.getBoundingClientRect().width + gap) * direction, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  // Twelve articles to a page, three to a row. The page number lives in the address (?page=2) so it can be shared.
+  const pageCount = Math.max(1, Math.ceil(visiblePosts.length / POSTS_PER_PAGE));
+  const [page, setPage] = useState(pageFromUrl);
+  const current = Math.min(page, pageCount);
+  const pagePosts = visiblePosts.slice((current - 1) * POSTS_PER_PAGE, current * POSTS_PER_PAGE);
+  const writePage = (target: number, push = true) => {
+    const url = new URL(window.location.href);
+    if (target === 1) url.searchParams.delete('page'); else url.searchParams.set('page', String(target));
+    const next = `${url.pathname}${url.search}${url.hash}`;
+    if (next === `${window.location.pathname}${window.location.search}${window.location.hash}`) return;
+    if (push) window.history.pushState(window.history.state, '', next); else window.history.replaceState(window.history.state, '', next);
   };
+  const goToPage = (next: number) => {
+    const target = Math.min(Math.max(1, next), pageCount);
+    if (target === current) return;
+    setPage(target); writePage(target);
+    libraryRef.current?.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
+  };
+  // Changing the topic or the search starts again from the first page.
+  const pickCategory = (category: string) => { setActiveCategory(category); setPage(1); writePage(1, false); };
+  const typeSearch = (value: string) => { setSearch(value); setPage(1); writePage(1, false); };
   useEffect(() => {
-    const track = articleTrackRef.current;
-    if (!track) return undefined;
-    track.scrollLeft = 0;
-    syncArticleCarousel();
-    window.addEventListener('resize', syncArticleCarousel);
-    return () => window.removeEventListener('resize', syncArticleCarousel);
-  }, [activeCategory, search, visiblePosts.length, syncArticleCarousel]);
+    const onPop = () => setPage(pageFromUrl());
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, []);
   useStaticPageMeta('/blog');
   return <main id="main" className="public-page writing-page blog-index-page">
     <header className="blog-journal-intro section-wrap">
@@ -1169,18 +1173,16 @@ function BlogIndexPage() {
           <div className="blog-featured-content"><span className="blog-featured-category">{posts[0].categories?.[0] || 'Field notes'}</span><h2 id="blog-featured-title">{posts[0].title}</h2><p>{posts[0].excerpt}</p><div className="blog-featured-byline"><span className="blog-author-mark">{(posts[0].author || brand.name).slice(0, 1).toUpperCase()}</span><span>{posts[0].author || brand.name}{posts[0].publishedAt && <> <i aria-hidden="true">·</i> {prettyDate(posts[0].publishedAt)}</>}</span><b aria-hidden="true">↗</b></div></div>
         </a>
       </section>}
-      <section className="section-wrap blog-library" aria-labelledby="blog-library-title">
+      <section className="section-wrap blog-library" aria-labelledby="blog-library-title" ref={libraryRef}>
         <div className="blog-library-heading"><div><p className="eyebrow">The journal</p><h2 id="blog-library-title">Browse all notes<span>.</span></h2></div><span className="blog-result-count">{filteredPosts.length} {filteredPosts.length === 1 ? 'article' : 'articles'}</span></div>
-        <div className="blog-library-tools"><div className="blog-category-list" role="group" aria-label="Filter articles by category">{categories.map((category) => <button type="button" className={activeCategory === category ? 'is-active' : ''} aria-pressed={activeCategory === category} onClick={() => setActiveCategory(category)} key={category}>{category}</button>)}</div><label className="blog-search"><span className="sr-only">Search articles</span><input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search the journal" /><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 4.2 4.2"/></svg></label></div>
-        {visiblePosts.length ? <div className={`journal-carousel${canScrollArticlesBack || canScrollArticlesForward ? ' is-scrollable' : ''}`} role="region" aria-label="Journal articles" aria-roledescription="carousel">
-          <div className="journal-post-grid" ref={articleTrackRef} onScroll={syncArticleCarousel} tabIndex={0} role="list" aria-label="Articles">
-            {visiblePosts.map((post, index) => <div className="journal-carousel-slide" role="listitem" key={post.id} aria-label={`${post.title}, ${index + 1} of ${visiblePosts.length}`}><JournalPostCard post={post} /></div>)}
+        <div className="blog-library-tools"><div className="blog-category-list" role="group" aria-label="Filter articles by category">{categories.map((category) => <button type="button" className={activeCategory === category ? 'is-active' : ''} aria-pressed={activeCategory === category} onClick={() => pickCategory(category)} key={category}>{category}</button>)}</div><label className="blog-search"><span className="sr-only">Search articles</span><input type="search" value={search} onChange={(event) => typeSearch(event.target.value)} placeholder="Search the journal" /><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 4.2 4.2"/></svg></label></div>
+        {visiblePosts.length ? <div className="journal-paged">
+          <div className="journal-paged-grid" role="list" aria-label="Articles">
+            {pagePosts.map((post) => <div className="journal-paged-item" role="listitem" key={post.id}><JournalPostCard post={post} /></div>)}
           </div>
-          <div className="journal-carousel-controls" aria-label="Article carousel controls">
-            <span>Swipe to explore</span>
-            <div><button type="button" onClick={() => moveArticleCarousel(-1)} disabled={!canScrollArticlesBack} aria-label="Previous articles">←</button><button type="button" onClick={() => moveArticleCarousel(1)} disabled={!canScrollArticlesForward} aria-label="Next articles">→</button></div>
-          </div>
-        </div> : showFeatured ? <p className="blog-featured-only">That’s the latest for now. New notes are on the way.</p> : <div className="blog-no-results"><span aria-hidden="true">/</span><h3>No matching articles</h3><p>Try another search or choose a different topic.</p><button type="button" onClick={() => { setActiveCategory('All'); setSearch(''); }}>Clear filters</button></div>}
+          {pageCount > 1 && <p className="journal-paged-note" aria-live="polite">Page {current} of {pageCount}</p>}
+          <ProjectsPagination page={current} pageCount={pageCount} onChange={goToPage} label="Blog pages" />
+        </div> : showFeatured ? <p className="blog-featured-only">That’s the latest for now. New notes are on the way.</p> : <div className="blog-no-results"><span aria-hidden="true">/</span><h3>No matching articles</h3><p>Try another search or choose a different topic.</p><button type="button" onClick={() => { pickCategory('All'); setSearch(''); }}>Clear filters</button></div>}
       </section>
     </> : <div className="section-wrap"><div className="blog-empty"><span className="empty-code-mark" aria-hidden="true">&lt;/&gt;</span><div><p className="eyebrow">Writing</p><h2>No articles yet.</h2><p>There are no published articles to read yet.</p><a className="text-link" href="/contact">Contact me <span aria-hidden="true">↗</span></a></div></div></div>}
   <PageSchema /></main>;
@@ -1279,12 +1281,12 @@ function BlogArticlePage({ slug, recentPosts = [] }) {
 function AboutPage({ content }) {
   useStaticPageMeta('/about');
   const profile = content.profile || {};
-  return <main id="main" className="public-page"><AboutSection content={content} compact /><PageSchema /><div className="about-details section-wrap">{profile.role && <div><span>FOCUS</span><p>{profile.role}</p></div>}{profile.location && <div><span>LOCATION</span><p>{profile.location}</p></div>}{profile.resumeUrl && <div><span>RÉSUMÉ</span><p><a href={profile.resumeUrl} target="_blank" rel="noreferrer">View résumé ↗</a></p></div>}{profile.email && <div><span>CONTACT</span><p><a href={`mailto:${profile.email}`}>{profile.email} ↗</a></p></div>}</div><ServicesSection services={content.services} compact /></main>;
+  return <main id="main" className="public-page"><h1 className="sr-only">{staticPageMeta('/about', content)?.title || 'About'}</h1><AboutSection content={content} compact /><PageSchema /><div className="about-details section-wrap">{profile.role && <div><span>FOCUS</span><p>{profile.role}</p></div>}{profile.location && <div><span>LOCATION</span><p>{profile.location}</p></div>}{profile.resumeUrl && <div><span>RÉSUMÉ</span><p><a href={profile.resumeUrl} target="_blank" rel="noreferrer">View résumé ↗</a></p></div>}{profile.email && <div><span>CONTACT</span><p><a href={`mailto:${profile.email}`}>{profile.email} ↗</a></p></div>}</div><ServicesSection services={content.services} compact /></main>;
 }
 
 function PrivacyPage() {
   const { data: notice, state } = useLivePublicData('/public/privacy');
-  usePageMeta(notice?.title || 'Privacy notice', 'How project enquiries and assistant questions are handled.');
+  usePageMeta(notice?.title || 'Privacy notice', 'How this site collects, uses and stores the details you send through project enquiries and the site assistant.');
   const body = notice?.body || (state === 'loading' ? 'Loading…' : 'Privacy details are not currently available.');
   return <main id="main" className="public-page section-wrap policy-page"><p className="eyebrow">SITE INFORMATION</p><h1>{notice?.title || 'Privacy notice'}</h1>{body.split(/\n\n+/).map((paragraph, index) => <p key={index}>{paragraph}</p>)}</main>;
 }
@@ -1921,11 +1923,9 @@ function PublicHome({ content }) {
     <ServicesSection services={content.services} />
     <ProjectsSection projects={homeProjects} />
     <ResumeSection content={content} />
-    <PartnerSection projects={content.projects || []} />
     <TestimonialsSection testimonials={content.testimonials} />
     <PricingSection services={content.services || []} />
     <FaqSection faqs={content.chatbot?.enabled ? content.chatbot.faqs || [] : []} />
-    <ContactBlock content={content} />
     <RecentWriting posts={content.recentPosts} />
     <PageSchema />
   </main>;
@@ -2014,10 +2014,14 @@ export default function App() {
 
   // The standalone services page was retired; send old links to the homepage section.
   useEffect(() => { if (pathname === '/services') window.location.replace('/#services'); }, [pathname]);
+  // The contact form used to sit on the homepage: old links to it now lead to the contact page.
+  useEffect(() => { if (pathname === '/' && window.location.hash === '#contact') window.location.replace('/contact'); }, [pathname]);
   if (pathname === '/services') return null;
 
-  if (state === 'loading') return <div className="portfolio-app" data-theme={theme}><LoadError message="Loading the portfolio…" /></div>;
-  if (state === 'error') return <div className="portfolio-app" data-theme={theme}><LoadError message="The portfolio could not connect to its content service." retry={() => { setState('loading'); setReload((value) => value + 1); }} /></div>;
+  // The homepage opens behind a preloader. It sits beside the page (not inside it) so it survives the page being swapped in.
+  const preloader = pathname === '/' ? <HomePreloader key="preloader" ready={state !== 'loading'} theme={theme} /> : null;
+  if (state === 'loading') return <><div className="portfolio-app" data-theme={theme}>{!preloader && <LoadError message="Loading the portfolio…" />}</div>{preloader}</>;
+  if (state === 'error') return <><div className="portfolio-app" data-theme={theme}><LoadError message="The portfolio could not connect to its content service." retry={() => { setState('loading'); setReload((value) => value + 1); }} /></div>{preloader}</>;
 
   const projectMatch = pathname.match(/^\/projects\/([^/]+)$/);
   const articleMatch = pathname.match(/^\/blog\/([^/]+)$/);
@@ -2029,9 +2033,10 @@ export default function App() {
   else if (pathname === '/blog') page = <BlogIndexPage />;
   else if (articleMatch) page = <BlogArticlePage slug={articleMatch[1]} recentPosts={content.recentPosts || []} />;
   else if (pathname === '/contact') page = <ContactPage content={content} />;
+  else if (pathname === '/book') page = <BookingRoute theme={theme} />;
   else if (pathname === '/privacy') page = <PrivacyPage />;
   else if (pathname === '/terms') page = <TermsPage />;
   else page = <NotFound />;
 
-  return <BrandContext.Provider value={brandContext}><div className="portfolio-app" data-theme={theme}><div className="scroll-progress" aria-hidden="true" /><a className="skip-link" href="#main">Skip to content</a><Header content={content} pathname={pathname} theme={theme} onToggleTheme={() => setTheme((current) => current === 'dark' ? 'light' : 'dark')} />{page}<Footer content={content} /><ScrollToTopButton /><ChatWidget content={content} /></div></BrandContext.Provider>;
+  return <><BrandContext.Provider value={brandContext}><div className="portfolio-app" data-theme={theme}><div className="scroll-progress" aria-hidden="true" /><a className="skip-link" href="#main">Skip to content</a><Header content={content} pathname={pathname} theme={theme} onToggleTheme={() => setTheme((current) => current === 'dark' ? 'light' : 'dark')} />{page}<Footer content={content} /><ScrollToTopButton /><ChatWidget content={content} /></div></BrandContext.Provider>{preloader}</>;
 }
