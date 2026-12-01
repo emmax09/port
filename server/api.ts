@@ -1,4 +1,5 @@
 import { articleAnalytics, siteAnalytics, trackPageView } from './analytics.ts';
+import { registerEditorialRoutes } from './editorialApi.ts';
 import { engagementFor, likedPosts, recordShare, recordView, setLike, withLiveViews } from './engagement.ts';
 import { autoblogOverview, createAutoblogToken, revokeAutoblogToken, saveAutoblogSettings } from './autoblog.ts';
 import { DAY_LABELS, bookingCalendarFile, completeGoogleConnect, createBooking, deleteBooking, disconnectGoogle, formatWhen, getBookingSettings, googleConnectUrl, googleStatus, listBookings, openSlots, publicBookingInfo, saveBookingSettings, updateBooking } from './bookings.ts';
@@ -447,6 +448,9 @@ function makeAdminRouter() {
     logActivity(req.admin.id, 'deleted', 'settings', 'autoblog', 'Removed the auto-blog access key');
     return res.json(autoblogOverview());
   });
+
+  /* ---------------- Editorial intelligence and the social queue ---------------- */
+  registerEditorialRoutes(router, limiter);
 
   /* ---------------- Analytics ---------------- */
   router.get('/analytics/site', (req, res, next) => { try { return res.json(siteAnalytics(req.query.days)); } catch (error) { return next(error); } });

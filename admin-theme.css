@@ -2386,3 +2386,154 @@ html body .admin-app .autoblog-section .ab-table tbody td.ab-actions { text-alig
 /* Screen-reader-only labels inside a scrolling table are positioned absolutely. Without this they
    are measured against the page rather than the table's scroll box, and widen the whole page. */
 html body .admin-app :is(.ab-table-wrap, .an-table-wrap) { position: relative; }
+
+/* ---------------------------------------------------------------- Editorial intelligence and the social queue */
+html body .admin-app .editorial-section .ed-sources { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+html body .admin-app .editorial-section .ed-source { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 4px 10px; min-width: 0; padding: 14px 16px; border: 1px solid var(--a-line); border-radius: 16px; background: var(--a-surface); color: var(--a-ink); font: 600 14px/1.3 var(--a-font); text-align: left; cursor: pointer; transition: border-color .2s ease; }
+html body .admin-app .editorial-section .ed-source:hover { border-color: var(--a-line-strong); }
+html body .admin-app .editorial-section .ed-source:focus-visible { outline: none; box-shadow: var(--a-ring); }
+html body .admin-app .editorial-section .ed-source small { grid-column: 1 / -1; color: var(--a-muted); font-size: 12.5px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+html body .admin-app .editorial-section .ab-badge { display: inline-block; white-space: nowrap; }
+html body .admin-app .editorial-section .ab-badge.is-plain { background: var(--a-surface-2); color: var(--a-ink-2); }
+
+/* A figure that is not known is said in words, quieter than a real number, so it is never read as 0. */
+html body .admin-app .editorial-section .an-tile.ed-unknown strong { color: var(--a-muted); font: 700 18px/1.35 var(--a-font); letter-spacing: 0; }
+html body .admin-app .editorial-section .an-tile.ed-unknown { border-style: dashed; box-shadow: none; }
+html body .admin-app .editorial-section .ed-missing { display: flex; align-items: flex-start; gap: 12px; padding: 16px 18px; border: 1px dashed var(--a-line-strong); border-radius: 14px; background: var(--a-surface-2); color: var(--a-ink-2); }
+html body .admin-app .editorial-section .ed-missing > svg { flex: none; margin-top: 2px; color: var(--a-muted); }
+html body .admin-app .editorial-section .ed-missing strong { display: block; color: var(--a-ink); font: 700 14.5px/1.4 var(--a-font); }
+html body .admin-app .editorial-section .ed-missing p { margin: 3px 0 0; color: var(--a-ink-2); font-size: 14px; line-height: 1.55; }
+html body .admin-app .editorial-section .ed-missing + .an-table-wrap, html body .admin-app .editorial-section .ed-missing + .an-empty { margin-top: 14px; }
+html body .admin-app .editorial-section .ed-na { color: var(--a-faint); font-size: 12.5px; font-style: italic; }
+html body .admin-app .editorial-section .ed-link { display: inline-block; margin-top: 12px; padding: 0; border: 0; background: none; color: var(--a-red); font: 600 13.5px/1.3 var(--a-font); cursor: pointer; }
+html body .admin-app .editorial-section .ed-link:hover { text-decoration: underline; text-underline-offset: 3px; }
+html body .admin-app .editorial-section .ed-metric { margin: 0 0 12px; }
+html body .admin-app .editorial-section .ed-count { margin-left: 2px; padding: 2px 7px; border-radius: 999px; background: var(--a-red); color: #fff; font: 700 11px/1.3 var(--a-font); font-style: normal; }
+
+html body .admin-app .editorial-section .ed-list { display: grid; gap: 0; margin: 0; padding: 0; list-style: none; }
+html body .admin-app .editorial-section .ed-list li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: start; gap: 12px; padding: 12px 0; border-top: 1px solid var(--a-line); }
+html body .admin-app .editorial-section .ed-list li:first-child { border-top: 0; padding-top: 2px; }
+html body .admin-app .editorial-section .ed-list strong { display: block; color: var(--a-ink); font: 600 14.5px/1.4 var(--a-font); overflow-wrap: anywhere; }
+html body .admin-app .editorial-section .ed-list small { display: block; margin-top: 2px; color: var(--a-muted); font-size: 12.5px; line-height: 1.5; }
+html body .admin-app .editorial-section .ed-list a { display: block; margin-top: 4px; color: var(--a-ink-2); font-size: 13px; line-height: 1.45; text-decoration: underline; text-decoration-color: var(--a-line-strong); text-underline-offset: 3px; }
+html body .admin-app .editorial-section .ed-list a:hover { color: var(--a-red); }
+html body .admin-app .editorial-section .ed-traffic { min-width: 52px; padding: 4px 8px; border-radius: 8px; background: var(--a-surface-2); color: var(--a-ink); font: 700 12.5px/1.3 var(--a-font); text-align: center; font-variant-numeric: tabular-nums; }
+
+html body .admin-app .editorial-section .ed-weights { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; margin: 0 0 14px; padding: 0; list-style: none; }
+html body .admin-app .editorial-section .ed-weights li { display: grid; gap: 4px; padding: 12px; border-radius: 12px; background: var(--a-surface-2); }
+html body .admin-app .editorial-section .ed-weights b { color: var(--a-ink); font: 800 22px/1 var(--a-font); font-variant-numeric: tabular-nums; }
+html body .admin-app .editorial-section .ed-weights span { color: var(--a-ink-2); font-size: 12.5px; line-height: 1.35; }
+html body .admin-app .editorial-section .ed-balance { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 28px; margin: 0; padding: 0; list-style: none; }
+html body .admin-app .editorial-section .ed-balance .an-bar-track { position: relative; }
+html body .admin-app .editorial-section .ed-balance .an-bar-track em { position: absolute; top: -4px; bottom: -4px; width: 2px; margin-left: -1px; border-radius: 2px; background: var(--a-ink); opacity: .6; }
+html body .admin-app .editorial-section .ed-balance .is-over .an-bar-track i { background: var(--a-amber); }
+html body .admin-app .editorial-section .ed-over { display: block; margin-top: 6px; color: var(--a-amber); font-size: 12.5px; }
+html body .admin-app .editorial-section .ed-adjusted { margin-left: 8px; color: var(--a-muted); font-size: 12px; text-decoration: underline dotted; text-underline-offset: 3px; cursor: help; }
+html body .admin-app .editorial-section .ed-angle { margin: 10px 0 14px; color: var(--a-ink-2); font-size: 14px; line-height: 1.55; }
+html body .admin-app .editorial-section .ed-explain { margin: 0 0 10px; color: var(--a-ink-2); font-size: 13.5px; line-height: 1.55; }
+html body .admin-app .editorial-section .ed-explain.is-adjusted { padding: 10px 12px; border-radius: 10px; background: var(--a-amber-soft); color: var(--a-ink); }
+html body .admin-app .editorial-section .ed-gap { margin-top: 16px; }
+html body .admin-app .editorial-section :is(.ed-parts, .ed-table) :is(th, td):first-child { text-align: left; }
+html body .admin-app .editorial-section :is(.ed-parts, .ed-table) tbody th { color: var(--a-ink); font-weight: 600; white-space: normal; min-width: 180px; }
+html body .admin-app .editorial-section .ed-table tbody th small { display: block; margin-top: 2px; color: var(--a-muted); font-size: 12.5px; font-weight: 500; }
+html body .admin-app .editorial-section .ed-table tbody th a { color: inherit; text-decoration: none; }
+html body .admin-app .editorial-section .ed-table tbody th a:hover { color: var(--a-red); }
+html body .admin-app .editorial-section .ed-table td a { color: var(--a-ink-2); }
+html body .admin-app .editorial-section .ed-parts .is-unmeasured > * { color: var(--a-muted); font-style: italic; }
+html body .admin-app .editorial-section :is(.ed-parts, .ed-table) td.ed-why { min-width: 260px; max-width: 520px; text-align: left; white-space: normal; line-height: 1.5; }
+html body .admin-app .editorial-section .ab-detail { margin: 0 0 14px; padding-left: 18px; color: var(--a-ink-2); font-size: 13.5px; line-height: 1.6; }
+html body .admin-app .editorial-section .ab-actions button:disabled { opacity: .45; cursor: progress; }
+html body .admin-app .editorial-section .an-card > .ab-pager, html body .admin-app .editorial-section .an-card .ab-pager { padding: 14px 0 0; }
+
+html body .admin-app .editorial-section .ed-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin: 0 0 14px; }
+html body .admin-app .editorial-section .ed-used { display: flex; align-items: flex-start; gap: 6px; margin-top: 12px; }
+html body .admin-app .editorial-section .ed-used svg { flex: none; margin-top: 2px; }
+html body .admin-app .editorial-section .ed-tasks { display: grid; gap: 12px; margin: 0; padding: 0; list-style: none; }
+html body .admin-app .editorial-section .ed-tasks li { display: grid; gap: 8px; padding: 16px; border: 1px solid var(--a-line); border-radius: 14px; }
+html body .admin-app .editorial-section .ed-task-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+html body .admin-app .editorial-section .ed-task-head a { color: var(--a-ink); font: 600 14.5px/1.4 var(--a-font); text-decoration: none; }
+html body .admin-app .editorial-section .ed-task-head a:hover { color: var(--a-red); }
+html body .admin-app .editorial-section .ed-tasks p { margin: 0; color: var(--a-ink-2); font-size: 14px; line-height: 1.55; }
+html body .admin-app .editorial-section :is(.ed-task-buttons, .so-buttons, .so-record) { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+html body .admin-app .editorial-section :is(.ed-task-buttons, .so-buttons, .so-record) :is(button, a).admin-secondary, html body .admin-app .editorial-section :is(.so-buttons, .so-record) .admin-primary { display: inline-flex; align-items: center; gap: 7px; min-height: 36px; padding: 0 14px; font-size: 13.5px; text-decoration: none; }
+html body .admin-app .editorial-section .ed-reports { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+html body .admin-app .editorial-section .ed-reports details { border: 1px solid var(--a-line); border-radius: 14px; }
+html body .admin-app .editorial-section .ed-reports summary { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 14px; padding: 14px 16px; color: var(--a-ink); font-size: 14.5px; cursor: pointer; }
+html body .admin-app .editorial-section .ed-reports summary span { color: var(--a-muted); font-size: 13px; }
+html body .admin-app .editorial-section .ed-reports dl { display: grid; grid-template-columns: minmax(120px, auto) minmax(0, 1fr); gap: 8px 18px; margin: 0; padding: 4px 16px 16px; font-size: 14px; line-height: 1.55; }
+html body .admin-app .editorial-section .ed-reports dt { color: var(--a-muted); font-weight: 600; }
+html body .admin-app .editorial-section .ed-reports dd { margin: 0; color: var(--a-ink-2); }
+
+html body .admin-app .editorial-section .ed-status { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 0 0 16px; padding: 0; list-style: none; }
+html body .admin-app .editorial-section .ed-status li { display: grid; align-content: start; gap: 8px; min-width: 0; padding: 16px; border: 1px solid var(--a-line); border-radius: 14px; }
+html body .admin-app .editorial-section .ed-status-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+html body .admin-app .editorial-section .ed-status-head strong { color: var(--a-ink); font: 700 14.5px/1.3 var(--a-font); }
+html body .admin-app .editorial-section .ed-status p { margin: 0; color: var(--a-ink-2); font-size: 13.5px; line-height: 1.5; overflow-wrap: anywhere; }
+html body .admin-app .editorial-section .ed-status small { color: var(--a-muted); font-size: 12.5px; line-height: 1.5; }
+html body .admin-app .editorial-section .ed-problem { color: var(--a-red); }
+html body .admin-app .editorial-section .ed-steps { display: grid; gap: 12px; margin: 0; padding-left: 22px; color: var(--a-ink-2); font-size: 14px; line-height: 1.6; }
+html body .admin-app .editorial-section .ed-steps li.is-done::marker { color: var(--a-green); }
+html body .admin-app .editorial-section .ed-steps strong { color: var(--a-ink); }
+html body .admin-app .editorial-section :is(.ed-steps, .so-count) code { padding: 1px 6px; border-radius: 6px; background: var(--a-surface-2); color: var(--a-ink); font-size: 12.5px; overflow-wrap: anywhere; }
+html body .admin-app .editorial-section .ed-countries { display: flex; flex-wrap: wrap; gap: 8px 10px; margin: 18px 0; padding: 0; border: 0; }
+html body .admin-app .editorial-section .ed-countries legend { width: 100%; margin-bottom: 10px; padding: 0; color: var(--a-ink-2); font: 600 13px/1.3 var(--a-font); }
+html body .admin-app .editorial-section .ed-countries legend em { margin-left: 6px; color: var(--a-faint); font-size: 12px; font-style: normal; font-weight: 500; }
+html body .admin-app .editorial-section .ed-countries label { display: inline-flex; align-items: center; gap: 8px; padding: 8px 12px; border: 1px solid var(--a-line-strong); border-radius: 999px; color: var(--a-ink-2); font: 500 13.5px/1.2 var(--a-font); cursor: pointer; }
+html body .admin-app .editorial-section .ed-countries label:has(input:checked) { border-color: var(--a-ink); color: var(--a-ink); font-weight: 600; }
+html body .admin-app .editorial-section .ed-countries input { width: 15px; height: 15px; margin: 0; accent-color: var(--a-red); }
+html body .admin-app .editorial-section .ed-ga { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; }
+html body .admin-app .editorial-section .ed-ga > * { min-width: 0; }
+html body .admin-app .editorial-section .ed-ga .an-outcomes li { grid-template-columns: minmax(0, 1fr) auto; }
+html body .admin-app .editorial-section .an-outcomes span small { display: block; color: var(--a-muted); font-size: 12px; }
+
+html body .admin-app .social-section .so-platforms { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; margin: 0; padding: 0; list-style: none; }
+html body .admin-app .social-section .so-platforms li { display: grid; align-content: start; justify-items: start; gap: 8px; min-width: 0; padding: 14px; border: 1px solid var(--a-line); border-radius: 14px; }
+html body .admin-app .social-section .so-platforms strong { color: var(--a-ink); font: 700 14.5px/1.3 var(--a-font); }
+html body .admin-app .social-section .so-platforms small { color: var(--a-muted); font-size: 12.5px; line-height: 1.5; overflow-wrap: anywhere; }
+html body .admin-app .social-section .so-list { display: grid; gap: 0; margin: 0; padding: 0; list-style: none; transition: opacity .2s ease; }
+html body .admin-app .social-section .so-list.is-loading { opacity: .6; }
+html body .admin-app .social-section .so-post { display: grid; gap: 14px; padding: 20px; border-bottom: 1px solid var(--a-line); }
+html body .admin-app .social-section .so-post-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
+html body .admin-app .social-section .so-platform { padding: 5px 11px; border-radius: 999px; background: var(--a-ink); color: var(--a-surface); font: 700 12px/1.2 var(--a-font); }
+html body .admin-app .social-section .so-article { min-width: 0; color: var(--a-ink); font: 600 14.5px/1.4 var(--a-font); text-decoration: none; overflow-wrap: anywhere; }
+html body .admin-app .social-section a.so-article:hover { color: var(--a-red); }
+html body .admin-app .social-section .so-body { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 18px; align-items: start; }
+html body .admin-app .social-section .so-body img, html body .admin-app .social-section .so-noimage { width: 100%; aspect-ratio: 1200 / 630; border-radius: 12px; border: 1px solid var(--a-line); object-fit: cover; background: var(--a-surface-2); }
+html body .admin-app .social-section .so-noimage { display: grid; place-items: center; color: var(--a-muted); font-size: 13px; }
+html body .admin-app .social-section .so-fields { display: grid; gap: 12px; min-width: 0; }
+html body .admin-app .social-section .so-fields textarea { min-height: 0; resize: vertical; line-height: 1.5; }
+html body .admin-app .social-section .so-count { margin: 0; color: var(--a-muted); font-size: 12.5px; line-height: 1.6; }
+html body .admin-app .social-section .so-count.is-over { color: var(--a-red); font-weight: 600; }
+html body .admin-app .social-section .so-record { align-items: flex-end; padding: 14px; border-radius: 12px; background: var(--a-surface-2); }
+html body .admin-app .social-section .so-record .admin-field { flex: 1 1 260px; margin: 0; }
+
+@media (max-width: 1100px) {
+  html body .admin-app .editorial-section .ed-weights { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  html body .admin-app .social-section .so-platforms { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  html body .admin-app .editorial-section .ed-ga { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 820px) {
+  html body .admin-app .editorial-section :is(.ed-sources, .ed-status, .ed-balance) { grid-template-columns: minmax(0, 1fr); }
+  html body .admin-app .social-section .so-body { grid-template-columns: minmax(0, 1fr); }
+  html body .admin-app .social-section .so-body img, html body .admin-app .social-section .so-noimage { max-width: 320px; }
+  html body .admin-app .social-section .so-platforms, html body .admin-app .editorial-section .ed-weights { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  html body .admin-app .editorial-section .ed-reports dl { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+  html body .admin-app .editorial-section .ed-reports dd { margin-bottom: 8px; }
+}
+html body .admin-app .editorial-section .ed-history :is(th, td) { text-align: left; }
+html body .admin-app .editorial-section .ed-balance + .seo-muted { margin-top: 16px; }
+html body .admin-app .editorial-section .ab-table tbody th { max-width: 440px; }
+html body .admin-app .editorial-section ul.ed-parts { display: grid; margin: 0; padding: 0; border: 1px solid var(--a-line); border-radius: 12px; background: var(--a-surface); list-style: none; overflow: hidden; }
+html body .admin-app .editorial-section ul.ed-parts li { display: grid; grid-template-columns: minmax(150px, 1.3fr) 70px 100px 110px minmax(0, 3.2fr); align-items: start; gap: 6px 16px; padding: 12px 16px; border-top: 1px solid var(--a-line); color: var(--a-ink-2); font-size: 13.5px; line-height: 1.5; font-variant-numeric: tabular-nums; }
+html body .admin-app .editorial-section ul.ed-parts li:first-child { border-top: 0; }
+html body .admin-app .editorial-section ul.ed-parts .ed-parts-head { background: var(--a-surface-2); color: var(--a-muted); font: 700 11.5px/1.3 var(--a-font); letter-spacing: .06em; text-transform: uppercase; }
+html body .admin-app .editorial-section ul.ed-parts strong { color: var(--a-ink); font-weight: 600; }
+html body .admin-app .editorial-section ul.ed-parts p { margin: 0; overflow-wrap: anywhere; }
+html body .admin-app .editorial-section ul.ed-parts li.is-unmeasured > * { color: var(--a-muted); font-style: italic; }
+@media (max-width: 820px) {
+  html body .admin-app .editorial-section ul.ed-parts .ed-parts-head { display: none; }
+  html body .admin-app .editorial-section ul.ed-parts li { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  html body .admin-app .editorial-section ul.ed-parts li :is(strong, p) { grid-column: 1 / -1; }
+  html body .admin-app .editorial-section ul.ed-parts li span::before { content: attr(data-label) ": "; color: var(--a-muted); }
+}
+html body .admin-app .editorial-section .an-table-wrap { max-height: none; }

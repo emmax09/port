@@ -784,7 +784,7 @@ test('bookings: open times, booking, clashes, emails, Google Calendar with Meet,
   }
 });
 
-test('auto-blog: the MCP connection needs a key, checks every article, publishes within the daily limit and guards other articles', async () => {
+test('auto-blog: the MCP connection needs a key, checks every article, saves drafts first, publishes only with a banner and within the daily limit, and guards other articles', async () => {
   const { sha256 } = await import('../server/security.ts');
   const userId = randomUUID(); const sessionToken = randomUUID() + randomUUID(); const csrf = randomUUID(); const now = new Date();
   run('INSERT INTO admin_users (id, email, password_hash, role, created_at) VALUES (?, ?, ?, ?, ?)', [userId, 'autoblog-admin@example.test', await hashPassword('autoblog passphrase is long'), 'admin', now.toISOString()]);
@@ -815,7 +815,7 @@ test('auto-blog: the MCP connection needs a key, checks every article, publishes
   assert.ok(hello.body.result.capabilities.tools);
   await rpc(key, { jsonrpc: '2.0', method: 'notifications/initialized' }).expect(202);
   const tools = await rpc(key, { jsonrpc: '2.0', id: 2, method: 'tools/list' }).expect(200);
-  assert.deepEqual(tools.body.result.tools.map((tool) => tool.name).sort(), ['create_article', 'get_article', 'get_briefing', 'list_articles', 'publish_article', 'update_article', 'upload_image']);
+  assert.deepEqual(tools.body.result.tools.map((tool) => tool.name).sort(), ['create_article', 'get_article', 'get_briefing', 'list_articles', 'list_topics', 'propose_topics', 'publish_article', 'save_social_posts', 'update_article', 'upload_image']);
   assert.ok(!tools.body.result.tools.some((tool) => /delete/i.test(tool.name)), 'nothing can be deleted through the connection');
   let callId = 10;
   const call = async (name, args = {}) => { const response = await rpc(key, { jsonrpc: '2.0', id: callId += 1, method: 'tools/call', params: { name, arguments: args } }).expect(200); const result = response.body.result; let data = null; try { data = JSON.parse(result.content[0].text); } catch { data = result.content[0].text; } return { isError: result.isError, data }; };
@@ -837,28 +837,46 @@ test('auto-blog: the MCP connection needs a key, checks every article, publishes
   ].join('\n\n');
   const article = (title, keyword, extra = {}) => ({ kind: 'how-to', title, excerpt: `A practical walkthrough of ${keyword} with clear steps, the reasons behind them, and checks you can run yourself.`, body_markdown: body(keyword), focus_keyword: keyword, seo_description: `Learn ${keyword} step by step, with the reasons behind each change and simple checks to confirm it worked.`, categories: ['Guides'], tags: ['how-to', 'web'], ...extra });
 
+  // An article is only accepted for a subject the site has scored.
+  const noTopic = await call('create_article', article('How to set up page caching on a small site', 'page caching'));
+  assert.equal(noTopic.isError, true); assert.match(String(noTopic.data), /topic_id/);
+  const scored = async (title) => {
+    const result = await call('propose_topics', { topics: [{ title, angle: 'A step by step walkthrough a site owner can follow in an afternoon.', beat: 'web-design', kind: 'how-to', region: 'global', evidence: 'verified', reader_value: 90, reader_value_reason: 'The reader can make the change on their own site and check that it worked.', sources: [{ title: 'web.dev', url: 'https://web.dev/learn' }, { title: 'Google for developers', url: 'https://developers.google.com/search/docs' }] }] });
+    assert.equal(result.data.topics[0].eligible, true, JSON.stringify(result.data));
+    return result.data.topics[0].id;
+  };
+  const firstTopic = await scored('How to set up page caching on a small site');
+
   // Thin or unsourced articles are turned away and nothing is saved.
-  const thin = await call('create_article', article('A short note about caching pages', 'page caching', { body_markdown: 'Too short to be useful.' }));
+  const thin = await call('create_article', article('A short note about caching pages', 'page caching', { body_markdown: 'Too short to be useful.', topic_id: firstTopic }));
   assert.equal(thin.isError, true); assert.equal(thin.data.saved, false);
   assert.ok(thin.data.problems.some((item) => /words/.test(item)) && thin.data.problems.some((item) => /links to this site/.test(item)));
-  const brokenLink = await call('create_article', article('How to set up page caching on a small site', 'page caching', { body_markdown: body('page caching').replace('/projects)', '/blog/does-not-exist)') }));
+  const brokenLink = await call('create_article', article('How to set up page caching on a small site', 'page caching', { body_markdown: body('page caching').replace('/projects)', '/blog/does-not-exist)'), topic_id: firstTopic }));
   assert.ok(brokenLink.data.problems.some((item) => /do not exist/.test(item)));
   const dry = await call('create_article', { ...article('How to set up page caching on a small site', 'page caching'), dry_run: true });
   assert.equal(dry.data.would_pass, true, JSON.stringify(dry.data));
   assert.equal((await call('list_articles', { search: 'page caching' })).data.articles.length, 0);
 
-  // A good article is published, appears on the public blog and in the sitemap.
-  const first = await call('create_article', article('How to set up page caching on a small site', 'page caching'));
-  assert.equal(first.data.saved, true, JSON.stringify(first.data)); assert.equal(first.data.status, 'published');
-  const publicPosts = await request(app).get('/api/public/posts').expect(200);
-  const livePost = publicPosts.body.find((post) => post.id === first.data.id);
-  assert.ok(livePost);
-  // It arrived without a cover, so the site drew wordless cover artwork and a titled sharing banner: real PNGs of the sharing size.
-  assert.match(livePost.coverImage, /^\/uploads\/[\w-]+\.png$/); assert.match(livePost.coverAlt, /^Abstract artwork/);
-  assert.match(livePost.socialImage, /^\/uploads\/[\w-]+\.png$/); assert.notEqual(livePost.socialImage, livePost.coverImage);
-  const banner = await request(app).get(livePost.coverImage).buffer(true).parse((res, done) => { const parts = []; res.on('data', (part) => parts.push(part)); res.on('end', () => done(null, Buffer.concat(parts))); }).expect(200);
+  const sharpLib = (await import('sharp')).default;
+  const picture = await sharpLib({ create: { width: 1672, height: 941, channels: 3, background: { r: 200, g: 60, b: 50 } } }).png().toBuffer();
+  const sendCover = (id, token, bytes) => request(app).post(`/mcp/cover/${id}?label=${encodeURIComponent('Page caching')}&alt=${encodeURIComponent('A laptop on a desk')}`).set('Authorization', `Bearer ${token}`).set('Content-Type', 'image/png').send(bytes);
+  const publicPost = async (id) => (await request(app).get('/api/public/posts').expect(200)).body.find((post) => post.id === id);
+
+  // A good article is saved as a draft first: it is not public and cannot be published without its banner.
+  const first = await call('create_article', { ...article('How to set up page caching on a small site', 'page caching'), topic_id: firstTopic });
+  assert.equal(first.data.saved, true, JSON.stringify(first.data)); assert.equal(first.data.status, 'draft');
+  assert.equal(await publicPost(first.data.id), undefined, 'a draft is not on the public blog');
+  assert.doesNotMatch((await request(app).get('/sitemap.xml').expect(200)).text, /how-to-set-up-page-caching-on-a-small-site/);
+  const usedTopic = await call('create_article', { ...article('How to set up page caching on a small site again', 'caching again'), topic_id: firstTopic });
+  assert.equal(usedTopic.isError, true); assert.match(String(usedTopic.data), /already been written/);
+  // It arrived without a cover, so the site drew stand-in artwork: a real PNG of the sharing size. That does not count as its banner.
+  const drawn = (await call('get_article', { id: first.data.id })).data;
+  assert.match(drawn.cover_image, /^\/uploads\/[\w-]+\.png$/); assert.match(drawn.cover_alt, /^Abstract artwork/);
+  const banner = await request(app).get(drawn.cover_image).buffer(true).parse((res, done) => { const parts = []; res.on('data', (part) => parts.push(part)); res.on('end', () => done(null, Buffer.concat(parts))); }).expect(200);
   assert.ok(banner.body.subarray(1, 4).toString('ascii') === 'PNG' && banner.body.readUInt32BE(16) === 1200 && banner.body.readUInt32BE(20) === 630);
-  assert.match((await request(app).get('/sitemap.xml').expect(200)).text, /how-to-set-up-page-caching-on-a-small-site/);
+  const early = await call('publish_article', { id: first.data.id });
+  assert.equal(early.isError, true); assert.match(String(early.data), /banner and sharing image/);
+  assert.ok((await call('get_briefing')).data.needs_banner.some((item) => item.id === first.data.id));
   // Escaped backticks from the AI client are repaired so code samples display, and stray HTML is refused.
   const withCode = await call('update_article', { id: first.data.id, body_markdown: `${body('page caching')}\n\nSet the header with \\\`Cache-Control\\\` like this:\n\n\\\`\\\`\\\`html\n<meta name="x">\n\\\`\\\`\\\`` });
   assert.equal(withCode.data.saved, true, JSON.stringify(withCode.data));
@@ -867,46 +885,72 @@ test('auto-blog: the MCP connection needs a key, checks every article, publishes
   const rawHtml = await call('update_article', { id: first.data.id, body_markdown: `${body('page caching')}\n\n<details><summary>Open</summary>Text</details>` });
   assert.ok(rawHtml.data.problems.some((item) => /raw HTML/.test(item)));
   // The same subject again is refused.
-  const repeat = await call('create_article', article('How to set up page caching on a small site today', 'page caching'));
+  const repeat = await call('create_article', { ...article('How to set up page caching on a small site today', 'page caching'), topic_id: await scored('Speeding up a small shop website with page caching') });
   assert.ok(repeat.data.problems.some((item) => /too close|already uses/.test(item)));
 
-  // The daily maximum is enforced on the server: the third article of the day becomes a draft.
-  const second = await call('create_article', article('How to compress images before uploading them', 'compress images'));
-  assert.equal(second.data.status, 'published');
-  const third = await call('create_article', article('How to write alt text that helps every visitor', 'alt text'));
-  assert.equal(third.data.saved, true); assert.equal(third.data.status, 'draft');
-  assert.equal(third.data.today.remaining, 0);
-  assert.equal((await call('publish_article', { id: third.data.id })).isError, true);
-
-  // Its own articles can be corrected; a published article keeps its address.
-  const edited = await call('update_article', { id: first.data.id, slug: 'a-new-address', excerpt: 'An updated practical walkthrough of page caching with clear steps, the reasons behind them, and checks to run.' });
-  assert.equal(edited.data.saved, true, JSON.stringify(edited.data));
-  assert.match(edited.data.url, /how-to-set-up-page-caching-on-a-small-site$/);
   // Articles written by the owner cannot be touched.
   const mine = await write('post', '/api/admin/resources/posts').send({ title: 'A post written by the owner', excerpt: 'Hand written.', bodyMarkdown: 'Owner text.', status: 'draft' }).expect(201);
   const blocked = await call('update_article', { id: mine.body.id, title: 'Taken over by the machine, which must not happen' });
   assert.equal(blocked.isError, true); assert.match(String(blocked.data), /not created through this connection/);
   assert.equal((await call('get_article', { id: mine.body.id })).data.editable_here, false);
 
-  // A generated banner can be attached to one of its own articles: it is cropped, saved for the site and for sharing.
-  const sharpLib = (await import('sharp')).default;
-  const picture = await sharpLib({ create: { width: 1672, height: 941, channels: 3, background: { r: 200, g: 60, b: 50 } } }).png().toBuffer();
-  const sendCover = (id, token, bytes) => request(app).post(`/mcp/cover/${id}?label=${encodeURIComponent('Page caching')}&alt=${encodeURIComponent('A laptop on a desk')}`).set('Authorization', `Bearer ${token}`).set('Content-Type', 'image/png').send(bytes);
+  // The writer's social posts are checked and wait in the queue; nothing is sent anywhere.
+  const captions = { article_id: first.data.id, facebook: 'Slow pages lose visitors. Here is a simple way to set up page caching on a small site.', instagram: 'Your site can load faster by tonight. Page caching, step by step.', linkedin: 'Page speed is a business problem before it is a technical one. This walkthrough covers caching for small sites. What slowed your site down last?', x: 'Page caching for a small site, step by step.', threads: 'Set up page caching in an afternoon. Here is how.', hashtags: { x: ['web perf', 'caching'] } };
+  assert.match(String((await call('save_social_posts', { ...captions, x: 'Read it at https://example.com/now' })).data), /Leave the link out/);
+  assert.match(String((await call('save_social_posts', { ...captions, x: 'A very long sentence about caching. '.repeat(12) })).data), /limit is 280/);
+  assert.equal((await call('save_social_posts', { ...captions, article_id: mine.body.id })).isError, true);
+  const social = await call('save_social_posts', captions);
+  assert.equal(social.data.posts.length, 5, JSON.stringify(social.data)); assert.ok(social.data.posts.every((item) => item.status === 'pending' && item.written_by === 'writer'));
+  assert.match(social.data.posts.find((item) => item.platform === 'x').link, /utm_source=x&utm_medium=social&utm_campaign=/);
+
+  // The banner is the last thing missing: when it is attached, the site publishes the article.
   await sendCover(first.data.id, 'csmcp_wrong', picture).expect(401);
   await sendCover(mine.body.id, key, picture).expect(403);
   await sendCover(first.data.id, key, Buffer.alloc(5000, 1)).expect(400);
   await sendCover(first.data.id, key, await sharpLib({ create: { width: 800, height: 1200, channels: 3, background: '#333' } }).png().toBuffer()).expect(400);
+  assert.equal((await call('get_article', { id: first.data.id })).data.status, 'draft', 'a refused image publishes nothing');
   const attached = await sendCover(first.data.id, key, picture).expect(201);
-  assert.match(attached.body.cover_image, /\.webp$/); assert.match(attached.body.social_image, /\.jpg$/);
-  const withBanner = (await request(app).get('/api/public/posts').expect(200)).body.find((post) => post.id === first.data.id);
+  assert.match(attached.body.cover_image, /\.webp$/); assert.match(attached.body.social_image, /\.jpg$/); assert.equal(attached.body.status, 'published');
+  const withBanner = await publicPost(first.data.id);
+  assert.ok(withBanner, 'the article is public once its banner is attached');
   assert.equal(withBanner.coverImage, attached.body.cover_image); assert.equal(withBanner.coverAlt, 'A laptop on a desk');
   assert.equal(withBanner.coverLabel, 'Page caching', 'the inscription is kept as text for the page to draw');
+  assert.match((await request(app).get('/sitemap.xml').expect(200)).text, /how-to-set-up-page-caching-on-a-small-site/);
   const shareFile = await request(app).get(attached.body.social_image).buffer(true).parse((res, done) => { const parts = []; res.on('data', (part) => parts.push(part)); res.on('end', () => done(null, Buffer.concat(parts))); }).expect(200);
   const shareSize = await sharpLib(shareFile.body).metadata();
   assert.deepEqual([shareSize.width, shareSize.height, shareSize.format], [1200, 630, 'jpeg']);
-  // A later text correction keeps the attached banner.
-  const kept = await call('update_article', { id: first.data.id, tags: ['how-to', 'web', 'speed'] }); assert.equal(kept.data.saved, true, JSON.stringify(kept.data));
+  // The waiting social posts keep the writer's words and now carry the finished sharing image.
+  const queue = await admin.get('/api/admin/social').expect(200);
+  const mineQueued = queue.body.items.filter((item) => item.postId === first.data.id);
+  assert.equal(mineQueued.length, 5); assert.ok(mineQueued.every((item) => item.image === attached.body.social_image && item.writtenBy === 'writer' && item.status === 'pending'));
+  assert.ok(queue.body.platforms.every((item) => item.automatic === false && item.configured === false), 'no platform is connected, and nothing posts by itself');
+
+  // A published article is only changed for an improvement the owner approved; it keeps its address and its banner.
+  const refused = await call('update_article', { id: first.data.id, tags: ['how-to', 'web', 'speed'] });
+  assert.equal(refused.isError, true); assert.match(String(refused.data), /owner has approved/);
+  const taskId = randomUUID();
+  run('INSERT INTO editorial_tasks (id, post_id, type, summary, detail_json, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)', [taskId, first.data.id, 'headline', 'Seen often in search but rarely clicked.', '{}', 'proposed', new Date().toISOString(), new Date().toISOString()]);
+  assert.equal((await call('update_article', { id: first.data.id, tags: ['how-to', 'web', 'speed'] })).isError, true, 'a suggestion nobody approved allows nothing');
+  await request(app).get('/api/admin/editorial').expect(401); await request(app).get('/api/admin/social').expect(401);
+  assert.ok((await request(app).put(`/api/admin/editorial/tasks/${taskId}`).send({ decision: 'approved' })).status >= 401, 'only a signed-in admin can approve');
+  await write('put', `/api/admin/editorial/tasks/${taskId}`).send({ decision: 'approved' }).expect(200);
+  assert.ok((await call('get_briefing')).data.editorial.approved_improvements.some((item) => item.task_id === taskId));
+  const edited = await call('update_article', { id: first.data.id, slug: 'a-new-address', tags: ['how-to', 'web', 'speed'], excerpt: 'An updated practical walkthrough of page caching with clear steps, the reasons behind them, and checks to run.' });
+  assert.equal(edited.data.saved, true, JSON.stringify(edited.data));
+  assert.match(edited.data.url, /how-to-set-up-page-caching-on-a-small-site$/);
   assert.equal((await call('get_article', { id: first.data.id })).data.cover_image, attached.body.cover_image);
+  assert.equal((await call('update_article', { id: first.data.id, tags: ['how-to', 'web'] })).isError, true, 'one approval allows one change');
+
+  // The daily maximum is enforced on the server: the third article of the day stays a draft even with its banner.
+  const second = await call('create_article', { ...article('How to compress images before uploading them', 'compress images'), topic_id: await scored('How to compress images before uploading them') });
+  assert.equal(second.data.status, 'draft');
+  assert.equal((await sendCover(second.data.id, key, picture).expect(201)).body.status, 'published');
+  const third = await call('create_article', { ...article('How to write alt text that helps every visitor', 'alt text'), topic_id: await scored('How to write alt text that helps every visitor') });
+  assert.equal(third.data.saved, true, JSON.stringify(third.data)); assert.equal(third.data.today.remaining, 0);
+  const held = await sendCover(third.data.id, key, picture).expect(201);
+  assert.equal(held.body.status, 'draft'); assert.match(held.body.not_published_because, /maximum of 2/);
+  assert.equal((await call('publish_article', { id: third.data.id })).isError, true);
+  assert.equal(await publicPost(third.data.id), undefined);
 
   // Images are checked by content, not by label.
   const png = Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), Buffer.alloc(400, 7)]);
@@ -917,10 +961,15 @@ test('auto-blog: the MCP connection needs a key, checks every article, publishes
   // The admin screen shows what happened, and the switches work.
   const after = await admin.get('/api/admin/autoblog').expect(200);
   assert.equal(after.body.today.published, 2); assert.equal(after.body.today.drafted, 1); assert.ok(after.body.today.rejected >= 3);
+  // With room again, the finished draft is offered for publishing and goes out.
+  await write('put', '/api/admin/autoblog/settings').send({ maxPerDay: 10 }).expect(200);
+  assert.ok((await call('get_briefing')).data.ready_to_publish.some((item) => item.id === third.data.id));
+  assert.equal((await call('publish_article', { id: third.data.id })).data.status, 'published');
   assert.equal(after.body.state.client, 'test-client 1');
   await write('put', '/api/admin/autoblog/settings').send({ mode: 'draft', maxPerDay: 10 }).expect(200);
-  const drafted = await call('create_article', article('How to choose readable fonts for a business website', 'readable fonts'));
+  const drafted = await call('create_article', { ...article('How to choose readable fonts for a business website', 'readable fonts'), topic_id: await scored('How to choose readable fonts for a business website') });
   assert.equal(drafted.data.status, 'draft');
+  assert.equal((await sendCover(drafted.data.id, key, picture).expect(201)).body.status, 'draft', 'when the site keeps drafts for review, a banner publishes nothing');
   await write('put', '/api/admin/autoblog/settings').send({ enabled: false }).expect(200);
   assert.equal((await call('create_article', article('How to plan a simple website navigation menu', 'navigation menu'))).isError, true);
   // Removing the key disconnects the client at once.
@@ -940,6 +989,171 @@ test('auto-blog scripts are HTTP clients only: they never start the app or open 
   // The pre-flight check is read-only: it must not open the database or create anything.
   const preflight = readFileSync('scripts/preflight.ts', 'utf8');
   for (const forbidden of [/server\/db/, /initializeDatabase/, /mkdirSync/, /writeFileSync/, /rmSync|unlinkSync/]) assert.ok(!forbidden.test(preflight), `scripts/preflight.ts must not contain ${forbidden}`);
+});
+
+test('editorial intelligence: unavailable data is never shown as zero, topics are scored openly, Google is read-only, and the social queue is worked by hand', async () => {
+  const { sha256 } = await import('../server/security.ts');
+  const { createServer } = await import('node:http');
+  const { generateKeyPairSync } = await import('node:crypto');
+  const { editorialBriefing } = await import('../server/editorialInsights.ts');
+  const userId = randomUUID(); const sessionToken = randomUUID() + randomUUID(); const csrf = randomUUID(); const now = new Date();
+  run('INSERT INTO admin_users (id, email, password_hash, role, created_at) VALUES (?, ?, ?, ?, ?)', [userId, 'editorial-admin@example.test', await hashPassword('editorial passphrase is long'), 'admin', now.toISOString()]);
+  run('INSERT INTO admin_sessions (token_hash, id, user_id, csrf_token, expires_at, created_at, last_seen_at) VALUES (?, ?, ?, ?, ?, ?, ?)', [sha256(sessionToken), randomUUID(), userId, csrf, new Date(now.getTime() + 3600000).toISOString(), now.toISOString(), now.toISOString()]);
+  const admin = request.agent(app);
+  admin.set('Cookie', `codec_sid=${sessionToken}`);
+  const write = (method, path) => admin[method](path).set('Origin', origin).set('X-CSRF-Token', csrf);
+  const day = (ago) => new Date(Date.now() - ago * 86400000).toISOString().slice(0, 10);
+  const slug = 'how-to-set-up-page-caching-on-a-small-site';
+
+  // A stand-in for Google: a token endpoint, Search Console, Analytics and the trends feed. Nothing real is contacted.
+  const seen = { scopes: [], calls: [], refuseSearch: false };
+  const google = createServer((req, res) => {
+    let text = ''; req.on('data', (part) => { text += part; }); req.on('end', () => {
+      const send = (status, value, type = 'application/json') => { res.writeHead(status, { 'Content-Type': type }); res.end(typeof value === 'string' ? value : JSON.stringify(value)); };
+      seen.calls.push(`${req.method} ${req.url.split('?')[0]}`);
+      if (req.url === '/token') { const claim = JSON.parse(Buffer.from(new URLSearchParams(text).get('assertion').split('.')[1], 'base64url').toString()); seen.scopes.push(claim.scope); return send(200, { access_token: 'test-access', expires_in: 3600 }); }
+      if (req.url.startsWith('/trends')) {
+        const geo = new URL(req.url, 'http://x').searchParams.get('geo');
+        return send(200, `<rss version="2.0" xmlns:ht="https://trends.google.com/trending/rss"><channel>
+          <item><title>whatsapp new privacy feature</title><ht:approx_traffic>${geo === 'NG' ? '20,000+' : '5K+'}</ht:approx_traffic><pubDate>${new Date().toUTCString()}</pubDate><ht:news_item><ht:news_item_title>WhatsApp adds a new privacy feature for chats</ht:news_item_title><ht:news_item_url>https://techcabal.com/whatsapp-privacy</ht:news_item_url><ht:news_item_source>TechCabal</ht:news_item_source></ht:news_item></item>
+          <item><title>premier league results</title><ht:approx_traffic>500K+</ht:approx_traffic><pubDate>${new Date().toUTCString()}</pubDate></item>
+          <item><title>arsenal vs brentford</title><ht:approx_traffic>200K+</ht:approx_traffic><pubDate>${new Date().toUTCString()}</pubDate><ht:news_item><ht:news_item_title>Injury update ahead of the clash as site goes down online</ht:news_item_title><ht:news_item_url>https://example.com/a</ht:news_item_url><ht:news_item_source>Sport</ht:news_item_source></ht:news_item></item></channel></rss>`, 'application/rss+xml');
+      }
+      if (req.headers.authorization !== 'Bearer test-access') return send(401, { error: { message: 'no token' } });
+      const body = JSON.parse(text || '{}');
+      if (req.url.includes('/searchAnalytics/query')) {
+        if (seen.refuseSearch) return send(403, { error: { message: 'User does not have sufficient permission for site.' } });
+        const days = [3, 4, 5];
+        if (body.dimensions.length === 2) return send(200, { rows: days.flatMap((ago) => [{ keys: [day(ago), `https://example.test/blog/${slug}`], clicks: 1, impressions: 200, position: 4 }, { keys: [day(ago), 'https://example.test/'], clicks: 9, impressions: 100, position: 2 }]) });
+        return send(200, { rows: days.flatMap((ago) => [{ keys: [day(ago), 'page caching small site', `https://example.test/blog/${slug}`], clicks: 1, impressions: 200, position: 4 }, { keys: [day(ago), 'whatsapp backup restore android', 'https://example.test/'], clicks: 0, impressions: 60, position: 22 }, { keys: [day(ago), 'reader@example.com account login', 'https://example.test/'], clicks: 1, impressions: 5, position: 3 }]) });
+      }
+      if (req.url.includes(':runReport')) {
+        const compact = day(1).replace(/-/g, '');
+        if (body.dimensions[1].name === 'pagePath') return send(200, { rows: [{ dimensionValues: [{ value: compact }, { value: `/blog/${slug}?ref=x` }], metricValues: [{ value: '40' }, { value: '31' }, { value: '900.5' }] }] });
+        return send(200, { rows: [{ dimensionValues: [{ value: compact }, { value: 'Organic Search' }], metricValues: [{ value: '25' }, { value: '20' }] }] });
+      }
+      return send(404, { error: { message: 'unknown' } });
+    });
+  });
+  await new Promise<void>((done) => { google.listen(0, '127.0.0.1', () => done()); });
+  const base = `http://127.0.0.1:${(google.address() as any).port}`;
+  const { privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048, privateKeyEncoding: { type: 'pkcs8', format: 'pem' }, publicKeyEncoding: { type: 'spki', format: 'pem' } });
+  const envNames = ['GOOGLE_TOKEN_URL', 'GSC_API_BASE', 'GA4_API_BASE', 'TRENDS_FEED_URL', 'GOOGLE_SERVICE_ACCOUNT_JSON'];
+  Object.assign(process.env, { GOOGLE_TOKEN_URL: `${base}/token`, GSC_API_BASE: base, GA4_API_BASE: base, TRENDS_FEED_URL: `${base}/trends` });
+  try {
+    // Nothing is connected yet: every figure is reported as unavailable, with the reason, never as 0.
+    const empty = (await admin.get('/api/admin/editorial?days=7').expect(200)).body;
+    assert.equal(empty.days, 7); assert.equal(empty.status.key.configured, false);
+    assert.equal(empty.status.searchConsole.state, 'not-set-up'); assert.equal(empty.search.available, false); assert.match(empty.search.reason, /service account/);
+    assert.equal(empty.search.totals, undefined, 'no invented totals'); assert.equal(empty.trending.available, false); assert.deepEqual(empty.trending.items, []);
+    assert.ok(empty.content.topArticles.every((item) => item.searchClicks === null), 'unknown search clicks are null, not 0');
+    assert.equal(empty.googleAnalytics.available, false); assert.equal(empty.googleAnalytics.totals, undefined);
+    assert.equal(empty.lowClickThrough.available, false); assert.match(empty.lowClickThrough.notes.join(' '), /need Google Search Console/);
+    assert.match(empty.gaps.sources.search, /^unavailable/);
+
+    // Scoring says plainly what it could not measure and re-weights the rest to 100.
+    const idea = (extra = {}) => ({ title: 'How to restore a WhatsApp backup on a new Android phone', angle: 'Step by step, with what to do when the backup does not appear.', beat: 'troubleshooting', kind: 'how-to', region: 'nigeria', evidence: 'verified', reader_value: 92, reader_value_reason: 'The reader can move their chats to a new phone without losing them.', sources: [{ title: 'WhatsApp help', url: 'https://faq.whatsapp.com/android/backup' }, { title: 'Android help', url: 'https://support.google.com/android/answer/2819582' }], ...extra });
+    const blind = (await write('post', '/api/admin/editorial/topics').send(idea()).expect(201)).body;
+    assert.equal(blind.eligible, true, JSON.stringify(blind)); assert.equal(blind.detail.adjusted, true);
+    assert.match(blind.detail.explanation, /could not be measured/);
+    const searchPart = blind.detail.parts.find((part) => part.key === 'search');
+    assert.equal(searchPart.measured, false); assert.equal(searchPart.score, null); assert.equal(searchPart.usedWeight, 0); assert.equal(searchPart.weight, 25);
+    assert.ok(Math.abs(blind.detail.parts.reduce((sum, part) => sum + part.usedWeight, 0) - 100) < 0.5);
+    assert.deepEqual(blind.detail.parts.map((part) => part.weight), [25, 25, 15, 15, 10, 10]);
+    // The mandatory rules cannot be out-scored, and the owner cannot approve past them.
+    const blocked = async (extra, pattern) => { const result = (await write('post', '/api/admin/editorial/topics').send(idea(extra)).expect(201)).body; assert.equal(result.eligible, false, JSON.stringify(result)); assert.match(result.blockers.join(' '), pattern); return result; };
+    const rumour = await blocked({ title: 'The next Galaxy phone will ship with a folding camera', evidence: 'speculation' }, /speculation/);
+    await blocked({ title: 'A big bank app has changed its transfer limits', kind: 'news', sources: [{ url: 'https://techcabal.com/a', published_at: day(1) }] }, /two sources from different websites/);
+    await blocked({ title: 'How to read your partner whatsapp messages secretly' }, /not written about here/);
+    await blocked({ title: 'Which phone launcher themes look nicest this season', reader_value: 20, sources: [{ url: 'https://example-blog.net/themes' }] }, /below the 75 needed/);
+    await blocked({ title: 'Ten keyboard shortcuts every spreadsheet user needs', reader_value_reason: 'Useful.' }, /reader_value_reason/);
+    await write('put', `/api/admin/editorial/topics/${rumour.id}`).send({ decision: 'approved' }).expect(409);
+    assert.equal((await write('put', `/api/admin/editorial/topics/${blind.id}`).send({ decision: 'approved' }).expect(200)).body.status, 'approved');
+
+    // Connecting: a key on the server, then the two properties. Bad values are refused; a set-up source with no fetch is still "no data".
+    process.env.GOOGLE_SERVICE_ACCOUNT_JSON = Buffer.from(JSON.stringify({ type: 'service_account', client_email: 'reader@test-project.iam.gserviceaccount.com', private_key: privateKey })).toString('base64');
+    await write('put', '/api/admin/editorial/settings').send({ analyticsProperty: 'G-ABC123' }).expect(400);
+    await write('put', '/api/admin/editorial/settings').send({ searchConsoleSite: 'example.test' }).expect(400);
+    await write('put', '/api/admin/editorial/settings').send({ threshold: 20 }).expect(400);
+    const configured = (await write('put', '/api/admin/editorial/settings').send({ searchConsoleSite: 'sc-domain:example.test', analyticsProperty: '412345678', trendRegions: ['NG', 'US'] }).expect(200)).body;
+    assert.equal(configured.status.key.email, 'reader@test-project.iam.gserviceaccount.com');
+    assert.equal(configured.status.searchConsole.state, 'never-run'); assert.equal(configured.status.searchConsole.available, false);
+    assert.equal((await admin.get('/api/admin/editorial').expect(200)).body.search.available, false);
+
+    // Fetching reads all three, asks Google for read-only access only, and records each attempt.
+    const fetched = (await write('post', '/api/admin/editorial/sync').send({}).expect(200)).body;
+    assert.deepEqual([fetched.status.searchConsole.state, fetched.status.analytics.state, fetched.status.trends.state], ['connected', 'connected', 'connected'], JSON.stringify(fetched.history));
+    assert.ok(seen.scopes.length >= 1 && seen.scopes.every((scope) => scope === 'https://www.googleapis.com/auth/webmasters.readonly https://www.googleapis.com/auth/analytics.readonly'), 'only the two read-only permissions are ever requested');
+    assert.ok(seen.calls.every((entry) => entry.startsWith('POST /token') || entry.includes('/searchAnalytics/query') || entry.includes(':runReport') || entry.startsWith('GET /trends')), 'only reporting endpoints are called');
+    assert.deepEqual(fetched.history.slice(0, 3).map((row) => row.status), ['ok', 'ok', 'ok']); assert.ok(fetched.history.every((row) => row.trigger === 'manual'));
+    const live = (await admin.get('/api/admin/editorial?days=30').expect(200)).body;
+    assert.deepEqual([live.search.totals.clicks, live.search.totals.impressions, live.search.totals.ctr], [30, 900, 3.3]);
+    assert.equal(live.search.totals.clicksChange, null, 'no earlier period to compare with, so no invented change');
+    assert.equal(live.search.series.length, 30); assert.equal(live.search.queries[0].impressions > 0, true);
+    const mine = live.content.topArticles.find((item) => item.slug === slug);
+    assert.deepEqual([mine.searchClicks, mine.searchImpressions], [3, 600]);
+    assert.deepEqual([live.googleAnalytics.totals.views, live.googleAnalytics.totals.pageVisitors, live.googleAnalytics.totals.secondsPerVisit], [40, 31, 29]);
+    assert.equal(live.googleAnalytics.pages[0].key, `/blog/${slug}`, 'page addresses are stored without their query string'); assert.deepEqual(live.googleAnalytics.channels, [{ key: 'Organic Search', name: 'Organic Search', views: 25 }]);
+    assert.deepEqual(live.trending.items.map((item) => item.title), ['whatsapp new privacy feature'], 'only technology searches are kept');
+    assert.equal(live.trending.items[0].scope, 'nigeria'); assert.equal(live.trending.items[0].traffic, 20000); assert.deepEqual(live.trending.items[0].regions.sort(), ['NG', 'US']);
+    assert.ok(live.gaps.items.some((gap) => gap.kind === 'search' && gap.title === 'whatsapp backup restore android'));
+    assert.ok(live.gaps.items.some((gap) => gap.kind === 'trend'));
+    assert.ok(live.lowClickThrough.items.some((item) => item.query === 'page caching small site'));
+    const everything = JSON.stringify(live);
+    assert.ok(!everything.includes('PRIVATE KEY') && !everything.includes('private_key') && !everything.includes('test-access'), 'the key and tokens never reach the browser');
+
+    // With data, the search part is measured; findings become suggestions that wait for the owner's approval.
+    const informed = (await write('post', '/api/admin/editorial/topics').send(idea({ title: 'What the new WhatsApp privacy feature changes for your chats', kind: 'explainer' })).expect(201)).body;
+    const measured = informed.detail.parts.find((part) => part.key === 'search');
+    assert.equal(measured.measured, true); assert.equal(measured.score, 90); assert.match(measured.note, /Trending in NG/);
+    assert.ok((await write('post', '/api/admin/editorial/tasks/refresh').send({}).expect(200)).body.added >= 1);
+    const tasks = (await admin.get('/api/admin/editorial').expect(200)).body.tasks;
+    assert.ok(tasks.some((task) => task.type === 'internal-links' && task.slug === slug && task.status === 'proposed'), JSON.stringify(tasks));
+    assert.ok(!tasks.some((task) => task.type === 'headline' && task.slug === slug), 'a headline improvement carried out a moment ago is not raised again straight away');
+    assert.equal((await write('post', '/api/admin/editorial/tasks/refresh').send({}).expect(200)).body.added, 0, 'the same finding is not raised twice');
+
+    // What the AI writer is given: guidance only. No key, no property, no visitor-looking search phrases.
+    const briefing = JSON.stringify(editorialBriefing());
+    assert.ok(briefing.includes('whatsapp backup restore android') && briefing.includes('whatsapp new privacy feature'));
+    assert.ok(!briefing.includes('reader@example.com') && !briefing.includes('iam.gserviceaccount.com') && !briefing.includes('sc-domain') && !briefing.includes('412345678') && !briefing.includes('PRIVATE KEY'));
+    assert.ok(editorialBriefing().recommended_topics.some((topic) => topic.id === blind.id && topic.approved_by_owner));
+
+    // The weekly analysis is built from the same real figures.
+    const reports = (await write('post', '/api/admin/editorial/reports').send({ kind: 'weekly' }).expect(201)).body.reports;
+    assert.equal(reports[0].kind, 'weekly'); assert.equal(reports[0].data.availability.search, 'available'); assert.ok(reports[0].data.search.totals.impressions > 0);
+
+    // When Google later refuses, the failure is shown and the last real figures stay, marked as stale.
+    seen.refuseSearch = true;
+    const failed = (await write('post', '/api/admin/editorial/sync').send({ sources: ['search-console'] }).expect(200)).body;
+    assert.equal(failed.status.searchConsole.state, 'stale'); assert.match(failed.status.searchConsole.message, /Google refused access/);
+    assert.equal(failed.history[0].status, 'failed');
+    assert.equal((await admin.get('/api/admin/editorial').expect(200)).body.search.totals.impressions, 900);
+
+    // The social queue: every published article has a post per platform, worked by hand through four statuses.
+    const queue = (await admin.get('/api/admin/social').expect(200)).body;
+    assert.ok(queue.platforms.every((item) => item.automatic === false));
+    const forX = queue.items.find((item) => item.slug === slug && item.platform === 'x');
+    assert.ok(forX.length <= 280 && forX.fullText.includes('utm_source=x') && forX.composeUrl.startsWith('https://twitter.com/intent/tweet'));
+    await write('put', `/api/admin/social/${forX.id}`).send({ caption: 'See https://example.com' }).expect(400);
+    await write('put', `/api/admin/social/${forX.id}`).send({ status: 'sent' }).expect(400);
+    assert.equal((await write('put', `/api/admin/social/${forX.id}`).send({ caption: 'Make a small site feel fast with page caching.', status: 'approved' }).expect(200)).body.status, 'approved');
+    await write('put', `/api/admin/social/${forX.id}`).send({ status: 'published', externalUrl: 'not a link' }).expect(400);
+    const posted = (await write('put', `/api/admin/social/${forX.id}`).send({ status: 'published', externalUrl: 'https://x.com/example/status/1' }).expect(200)).body;
+    assert.equal(posted.status, 'published'); assert.equal(posted.writtenBy, 'admin');
+    await write('put', `/api/admin/social/${forX.id}`).send({ caption: 'Changed after posting, which is not allowed.' }).expect(409);
+    const forThreads = queue.items.find((item) => item.slug === slug && item.platform === 'threads');
+    assert.equal((await write('put', `/api/admin/social/${forThreads.id}`).send({ status: 'failed', error: 'The account was locked.' }).expect(200)).body.error, 'The account was locked.');
+    const counts = (await admin.get('/api/admin/social?status=published').expect(200)).body;
+    assert.equal(counts.counts.published, 1); assert.equal(counts.counts.failed, 1); assert.ok(counts.items.every((item) => item.status === 'published'));
+    // Platform settings on the server mark a platform as prepared, but still nothing posts by itself.
+    Object.assign(process.env, { THREADS_USER_ID: '1', THREADS_TOKEN: 'placeholder' });
+    const prepared = (await admin.get('/api/admin/social').expect(200)).body.platforms.find((item) => item.platform === 'threads');
+    assert.equal(prepared.configured, true); assert.equal(prepared.automatic, false);
+    assert.ok(!JSON.stringify(prepared).includes('placeholder'));
+  } finally {
+    for (const name of [...envNames, 'THREADS_USER_ID', 'THREADS_TOKEN']) delete process.env[name];
+    await new Promise((done) => google.close(done));
+  }
 });
 
 test('article engagement: views are counted once per reader, likes can be taken back, shares are counted, and bad input is refused', async () => {

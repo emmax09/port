@@ -10,7 +10,7 @@ const number = (value: number) => Math.round(value || 0).toLocaleString();
 const compact = (value: number) => { const n = Math.round(value || 0); return n < 10_000 ? n.toLocaleString() : n < 1_000_000 ? `${(n / 1000).toFixed(n < 100_000 ? 1 : 0).replace(/\.0$/, '')}K` : `${(n / 1_000_000).toFixed(1).replace(/\.0$/, '')}M`; };
 const dayLabel = (day: string, long = false) => new Date(`${day}T12:00:00`).toLocaleDateString(undefined, long ? { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' } : { day: 'numeric', month: 'short' });
 
-function Icon({ name, size = 17 }: { name: string; size?: number }) {
+export function Icon({ name, size = 17 }: { name: string; size?: number }) {
   const paths = {
     up: <path d="M6 15l6-6 6 6" />, down: <path d="M6 9l6 6 6-6" />, flat: <path d="M6 12h12" />,
     eye: <><path d="M2.500 12S6 5.500 12 5.500 21.500 12 21.500 12 18 18.500 12 18.500 2.500 12 2.500 12Z" /><circle cx="12" cy="12" r="2.800" /></>,
@@ -27,13 +27,13 @@ function Icon({ name, size = 17 }: { name: string; size?: number }) {
 }
 
 /** "+12.4% vs the 30 days before". A change is shown with an arrow and words, never by colour alone. */
-function Change({ value, days }: { value: number | null; days: number }) {
+export function Change({ value, days }: { value: number | null; days: number }) {
   if (value === null) return <span className="an-change is-new" title="There was nothing to compare with in the period before">New</span>;
   const tone = value > 0.05 ? 'up' : value < -0.05 ? 'down' : 'flat';
   return <span className={`an-change is-${tone}`} title={`Compared with the ${days} days before`}><Icon name={tone} size={13} />{tone === 'flat' ? 'No change' : `${Math.abs(value).toLocaleString(undefined, { maximumFractionDigits: 1 })}%`}<span className="sr-only">{tone === 'up' ? ' more' : tone === 'down' ? ' fewer' : ''} than the {days} days before</span></span>;
 }
 
-function Tile({ icon, label, value, change, days, hint }: { icon: string; label: string; value: string; change?: number | null; days?: number; hint?: string }) {
+export function Tile({ icon, label, value, change, days, hint }: { icon: string; label: string; value: string; change?: number | null; days?: number; hint?: string }) {
   return <div className="an-tile"><span className="an-tile-icon"><Icon name={icon} size={18} /></span><p className="an-tile-label">{label}</p><strong>{value}</strong><div className="an-tile-foot">{change !== undefined && days ? <Change value={change} days={days} /> : null}{hint && <small>{hint}</small>}</div></div>;
 }
 
@@ -48,7 +48,7 @@ function axisTicks(max: number) {
   return Array.from({ length: Math.round(top / unit) + 1 }, (_, index) => index * unit);
 }
 
-function TrendChart({ data, series, label }: { data: any[]; series: Series[]; label: string }) {
+export function TrendChart({ data, series, label, emptyText = 'No visits recorded in this period yet.' }: { data: any[]; series: Series[]; label: string; emptyText?: string }) {
   const box = useRef<HTMLDivElement | null>(null);
   const [width, setWidth] = useState(720);
   const [hover, setHover] = useState<number | null>(null);
@@ -90,7 +90,7 @@ function TrendChart({ data, series, label }: { data: any[]; series: Series[]; la
           {!empty && hover === null && series.map((item, index) => <circle key={item.key} className={`an-dot is-${index + 1}`} cx={x(data.length - 1)} cy={y(data[data.length - 1][item.key] || 0)} r="4" />)}
           {shown && <><line className="an-cross" x1={x(hover!)} x2={x(hover!)} y1={pad.top} y2={pad.top + innerHeight} />{series.map((item, index) => <circle key={item.key} className={`an-dot is-${index + 1}`} cx={x(hover!)} cy={y(shown[item.key] || 0)} r="4.500" />)}</>}
         </svg>
-        {empty && <p className="an-plot-empty">No visits recorded in this period yet.</p>}
+        {empty && <p className="an-plot-empty">{emptyText}</p>}
         {shown && <div className="an-tip" style={{ left: Math.min(Math.max(x(hover!), 92), width - 92), top: pad.top }} role="status"><strong>{dayLabel(shown.day, true)}</strong>{series.map((item, index) => <span key={item.key}><i className={`an-swatch is-${index + 1}`} aria-hidden="true" />{item.name}<b>{number(shown[item.key])}</b></span>)}</div>}
       </div>}
   </div>;
@@ -98,7 +98,7 @@ function TrendChart({ data, series, label }: { data: any[]; series: Series[]; la
 
 /* ------------------------------------------------------------------ bar list */
 
-function BarList({ items, unit = 'views', empty, link }: { items: { key: string; name: string; views: number; note?: string }[]; unit?: string; empty: string; link?: (item: any) => string | null }) {
+export function BarList({ items, unit = 'views', empty, link }: { items: { key: string; name: string; views: number; note?: string }[]; unit?: string; empty: string; link?: (item: any) => string | null }) {
   if (!items.length) return <p className="an-empty">{empty}</p>;
   const max = Math.max(...items.map((item) => item.views), 1); const total = items.reduce((sum, item) => sum + item.views, 0) || 1;
   return <ol className="an-bars">{items.map((item) => { const href = link?.(item); return <li key={item.key} title={`${item.name}: ${number(item.views)} ${unit} (${Math.round((item.views / total) * 100)}% of those listed)`}>
@@ -107,7 +107,7 @@ function BarList({ items, unit = 'views', empty, link }: { items: { key: string;
   </li>; })}</ol>;
 }
 
-const Card = ({ title, note, children, wide = false }: { title: string; note?: string; children: React.ReactNode; wide?: boolean }) => <section className={`sec-card an-card${wide ? ' is-wide' : ''}`}><div className="seo-card-head"><h3>{title}</h3>{note && <p>{note}</p>}</div>{children}</section>;
+export const Card = ({ title, note, children, wide = false }: { title: string; note?: string; children: React.ReactNode; wide?: boolean }) => <section className={`sec-card an-card${wide ? ' is-wide' : ''}`}><div className="seo-card-head"><h3>{title}</h3>{note && <p>{note}</p>}</div>{children}</section>;
 
 /* ------------------------------------------------------------------ Site */
 

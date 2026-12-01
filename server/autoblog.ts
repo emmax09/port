@@ -13,6 +13,10 @@ import { saveResource } from './resources.ts';
 import { composeCovers, createCovers } from './covers.ts';
 import sharp from 'sharp';
 import { analyseContent, changedPaths, notifySearchEngines, siteBaseUrl } from './seo.ts';
+import { getEditorialSettings } from './editorialData.ts';
+import { BEATS, listTopics, markTopicWritten, proposeTopics, topicForWriting } from './editorialTopics.ts';
+import { approvedTaskFor, completeTask, editorialBriefing } from './editorialInsights.ts';
+import { createSocialPack } from './social.ts';
 
 const SETTINGS_KEY = 'autoblog';
 const TOKEN_KEY = 'autoblog_token';
@@ -32,13 +36,13 @@ const sha = (value: string) => createHash('sha256').update(value).digest('hex');
 
 export function getAutoblogSettings() {
   const saved: any = getSetting(SETTINGS_KEY, {});
-  const maxPerDay = whole(saved.maxPerDay, 10, 1, 24);
+  const maxPerDay = whole(saved.maxPerDay, 15, 1, 24);
   let timezone = clean(saved.timezone, 60) || 'Africa/Lagos';
   try { new Intl.DateTimeFormat('en', { timeZone: timezone }); } catch { timezone = 'UTC'; }
   return {
     enabled: saved.enabled !== false,
     mode: saved.mode === 'draft' ? 'draft' : 'publish',
-    minPerDay: Math.min(maxPerDay, whole(saved.minPerDay, 5, 0, 24)), maxPerDay,
+    minPerDay: Math.min(maxPerDay, whole(saved.minPerDay, 8, 0, 24)), maxPerDay,
     minWords: whole(saved.minWords, 900, 300, 4000), minScore: whole(saved.minScore, 75, 40, 95),
     author: clean(saved.author, 120), timezone,
     topics: (Array.isArray(saved.topics) ? saved.topics : DEFAULT_TOPICS).map((item) => clean(item, 120)).filter(Boolean).slice(0, 30),
@@ -104,11 +108,12 @@ export function autoblogLog(limit = 100) {
 }
 export function autoblogToday(settings = getAutoblogSettings()) {
   const today = dayKey(new Date(), settings.timezone);
-  const rows = (all('SELECT action, created_at FROM autoblog_log WHERE created_at >= ? ORDER BY created_at DESC', [new Date(Date.now() - 36 * 3600000).toISOString()]) as any[])
+  const rows = (all('SELECT l.action, l.created_at, p.status FROM autoblog_log l LEFT JOIN blog_posts p ON p.id = l.post_id WHERE l.created_at >= ? ORDER BY l.created_at DESC', [new Date(Date.now() - 36 * 3600000).toISOString()]) as any[])
     .filter((row) => dayKey(new Date(row.created_at), settings.timezone) === today);
   const count = (action: string) => rows.filter((row) => row.action === action).length;
   const published = count('published');
-  return { date: today, published, drafted: count('drafted'), rejected: count('rejected'), minPerDay: settings.minPerDay, maxPerDay: settings.maxPerDay, stillNeeded: Math.max(0, settings.minPerDay - published), remaining: Math.max(0, settings.maxPerDay - published) };
+  // Every article starts as a draft now, so "drafted" means written today and still waiting (for its banner, for room, or for the owner).
+  return { date: today, published, drafted: rows.filter((row) => row.action === 'drafted' && row.status === 'draft').length, rejected: count('rejected'), minPerDay: settings.minPerDay, maxPerDay: settings.maxPerDay, stillNeeded: Math.max(0, settings.minPerDay - published), remaining: Math.max(0, settings.maxPerDay - published) };
 }
 const createdHere = (postId: string) => Boolean(one("SELECT 1 AS ok FROM autoblog_log WHERE post_id = ? AND action IN ('published', 'drafted') LIMIT 1", [postId]));
 let lastSeenWrite = 0;
@@ -248,7 +253,8 @@ function briefing() {
   return {
     site: { name: profile.brandName || 'codecSTUDIO', url: siteBaseUrl(), author: settings.author || profile.ownerName || '', about: clean(profile.role, 200) },
     switched_on: settings.enabled,
-    publishing: settings.mode === 'publish' ? 'Articles that pass every check are published immediately.' : 'Articles are saved as drafts for the owner to review.',
+    publishing: settings.mode === 'publish' ? 'Every article is saved as a draft first. It is published by the site once its banner has been attached and it still passes every check. An article without its banner and sharing image is never published.' : 'Articles are saved as drafts for the owner to review.',
+    target: `Up to ${settings.maxPerDay} complete articles a day; ${settings.minPerDay} is what the owner hopes for. This is a target, not a quota: write only topics that pass the editorial score, and stop early when no good topics are left.`,
     today: autoblogToday(settings),
     rules: {
       kinds: ARTICLE_KINDS, minimum_words: settings.minWords, minimum_words_news: Math.min(settings.minWords, Math.max(450, Math.round(settings.minWords * 0.6))), minimum_seo_score: settings.minScore,
@@ -260,6 +266,10 @@ function briefing() {
     // Articles from earlier runs whose banner never arrived (a failed image, an interrupted run).
     needs_banner: (all(`SELECT id, title, excerpt, categories_json FROM blog_posts WHERE cover_alt = ? AND status != 'archived' ORDER BY created_at DESC LIMIT 20`, [DRAWN_ALT]) as any[])
       .filter((row) => createdHere(row.id)).slice(0, 4).map((row) => ({ id: row.id, title: row.title, about: row.excerpt, category: parseList(row.categories_json)[0] || '' })),
+    // Finished drafts that have their banner but were held back (for example by yesterday's maximum).
+    ready_to_publish: settings.mode === 'publish' ? (all(`SELECT * FROM blog_posts WHERE status = 'draft' AND cover_alt != ? ORDER BY created_at DESC LIMIT 30`, [DRAWN_ALT]) as any[])
+      .filter((row) => createdHere(row.id) && hasBothImages(row) && !heldBack(row.id)).slice(0, 6).map((row) => ({ id: row.id, title: row.title })) : [],
+    editorial: editorialBriefing(),
     existing_categories: tally('categories_json').slice(0, 40),
     existing_tags: tally('tags_json').slice(0, 80),
     existing_titles: rows.map((row) => row.title),
@@ -277,25 +287,63 @@ function createArticle(input: any) {
   const off = quotaBlock(settings); if (off) throw fail(off, 403);
   const review = reviewArticle(input, settings);
   if (input?.dry_run === true) return { saved: false, would_pass: review.ok, problems: review.problems, notes: review.notes, seo_score: review.score, words: review.words };
+  // The subject must have been scored first, so nothing is written just to fill the day.
+  const needsTopic = getEditorialSettings().requireTopic;
+  const topicId = clean(input?.topic_id, 60);
+  if (needsTopic && !topicId) throw fail('Send topic_id: the id of a topic that propose_topics scored as eligible (or one from editorial.recommended_topics in the briefing). Articles are only accepted for scored topics.', 409);
+  const topic = topicId ? topicForWriting(topicId) : null;
   if (!review.ok) {
     record('rejected', { title: review.article.title, kind: review.article.kind, score: review.score, words: review.words, detail: review.problems.join('\n') });
     return { saved: false, problems: review.problems, seo_score: review.score, words: review.words, next: 'Fix every problem and call create_article again with the full article.' };
   }
-  const today = autoblogToday(settings);
-  const publish = settings.mode === 'publish' && today.remaining > 0 && input?.save_as_draft !== true;
-  const reason = settings.mode !== 'publish' ? 'The site is set to save drafts for review.' : today.remaining <= 0 ? `Today’s maximum of ${settings.maxPerDay} published articles has been reached, so this was saved as a draft. Stop writing for today.` : input?.save_as_draft === true ? 'Saved as a draft as requested.' : '';
+  const held = input?.save_as_draft === true;
+  const reason = settings.mode !== 'publish' ? 'Saved as a draft. The site is set to keep drafts for the owner to review.'
+    : held ? `${HELD} It will not be published until publish_article is called.`
+    : 'Saved as a draft. It is published automatically once its banner is attached.';
   const article = review.article;
   const cover = coverFor(article);
   const saved: any = saveResource('posts', null, {
     title: article.title, slug: article.slug, excerpt: article.excerpt, bodyMarkdown: article.body, coverImage: cover.coverImage, coverAlt: cover.coverAlt, socialImage: cover.socialImage,
     author: settings.author || undefined, categories: article.categories, tags: article.tags, seoTitle: article.seoTitle, seoDescription: article.seoDescription,
-    status: publish ? 'published' : 'draft',
+    status: 'draft',
   }, null);
   setKeyword(saved.id, article.focusKeyword);
-  record(publish ? 'published' : 'drafted', { postId: saved.id, title: saved.title, kind: article.kind, score: review.score, words: review.words, detail: reason });
+  if (topic) markTopicWritten(topic.id, saved.id);
+  record('drafted', { postId: saved.id, title: saved.title, kind: article.kind, score: review.score, words: review.words, detail: reason });
   if (article.coverImage) tidySuppliedCover(saved.id);
-  if (publish) notifySearchEngines(changedPaths('posts', null, saved));
-  return { saved: true, id: saved.id, status: saved.status, url: postUrl(saved.slug), seo_score: review.score, words: review.words, notes: [reason, ...review.notes].filter(Boolean), today: autoblogToday(settings) };
+  return { saved: true, id: saved.id, status: 'draft', url: postUrl(saved.slug), seo_score: review.score, words: review.words, topic_score: topic?.score, notes: [reason, ...review.notes].filter(Boolean),
+    next: 'Make this article’s banner and list it on a COVER line; then write its social posts with save_social_posts.', today: autoblogToday(settings) };
+}
+
+const HELD = 'Saved as a draft as requested.';
+/** True when the writer asked for this draft to be kept back. */
+const heldBack = (postId: string) => String((one("SELECT detail FROM autoblog_log WHERE post_id = ? AND action = 'drafted' ORDER BY created_at DESC LIMIT 1", [postId]) as any)?.detail || '').startsWith(HELD);
+/** Both pictures an article needs before it may go out: the banner made for it and its sharing image. The site's plain stand-in artwork does not count. */
+const hasBothImages = (post: any) => Boolean(post?.cover_image && post?.social_image && post.cover_alt !== DRAWN_ALT);
+
+/**
+ * The one place an auto-blog draft becomes a published article. Everything is checked again here:
+ * the site allows publishing, today's maximum has room, both pictures exist and the text still
+ * passes review. Returns why not when it stays a draft.
+ */
+function publishDraft(postId: string, how: string): { published: boolean; reason: string; problems?: string[]; score?: number } {
+  const settings = getAutoblogSettings();
+  const post: any = one('SELECT * FROM blog_posts WHERE id = ?', [postId]);
+  if (!post || post.status !== 'draft') return { published: false, reason: 'Only drafts can be published.' };
+  if (!settings.enabled) return { published: false, reason: 'Auto-blog is switched off in the site admin.' };
+  if (settings.mode !== 'publish') return { published: false, reason: 'The site is set to keep drafts for the owner to review.' };
+  if (!hasBothImages(post)) return { published: false, reason: 'The article does not have its banner and sharing image yet. List the banner on a COVER line so the run attaches it; the article is published once it is attached.' };
+  if (autoblogToday(settings).remaining <= 0) return { published: false, reason: `Today’s maximum of ${settings.maxPerDay} published articles has been reached. It stays a draft until tomorrow.` };
+  const kind = (one("SELECT kind FROM autoblog_log WHERE post_id = ? AND kind != '' ORDER BY created_at DESC LIMIT 1", [post.id]) as any)?.kind || 'explainer';
+  const review = reviewArticle({ kind, title: post.title, excerpt: post.excerpt, body_markdown: post.body_markdown, slug: post.slug, focus_keyword: post.focus_keyword, seo_title: post.seo_title, seo_description: post.seo_description, categories: parseList(post.categories_json), tags: parseList(post.tags_json), cover_image: post.cover_image, cover_alt: post.cover_alt }, settings, post.id);
+  if (!review.ok) return { published: false, reason: 'The draft no longer passes the checks.', problems: review.problems, score: review.score };
+  const stamp = new Date().toISOString();
+  run("UPDATE blog_posts SET status = 'published', published_at = ?, updated_at = ? WHERE id = ?", [stamp, stamp, post.id]);
+  record('published', { postId: post.id, title: post.title, kind, score: review.score, words: review.words, detail: how });
+  notifySearchEngines(changedPaths('posts', { slug: post.slug, status: 'draft' }, { slug: post.slug, status: 'published' }));
+  // Posts for each social platform wait in the queue for the owner; nothing is sent anywhere.
+  try { createSocialPack(post.id); } catch (problem) { console.error('Social posts could not be prepared:', problem); }
+  return { published: true, reason: '' };
 }
 
 function ownedPost(id: unknown) {
@@ -311,6 +359,9 @@ function updateArticle(input: any) {
   const off = quotaBlock(settings); if (off) throw fail(off, 403);
   const post = ownedPost(input?.id);
   if (post.status === 'archived') throw fail('That article has been archived by the owner and cannot be changed.', 403);
+  // A published article is only changed for an improvement the owner approved in the admin.
+  const task = post.status === 'published' ? approvedTaskFor(post.id) : null;
+  if (post.status === 'published' && !task) throw fail('That article is published. Published articles are only changed for an improvement the owner has approved (see editorial.approved_improvements in the briefing). Nothing was changed.', 403);
   const merged = {
     kind: input?.kind || (one("SELECT kind FROM autoblog_log WHERE post_id = ? AND kind != '' ORDER BY created_at DESC LIMIT 1", [post.id]) as any)?.kind || 'explainer',
     title: input?.title ?? post.title, excerpt: input?.excerpt ?? post.excerpt, body_markdown: input?.body_markdown ?? post.body_markdown,
@@ -333,7 +384,8 @@ function updateArticle(input: any) {
     canonicalUrl: post.canonical_url, socialImage: cover.socialImage || post.social_image, status: post.status, publishedAt: post.published_at || undefined,
   }, null);
   setKeyword(saved.id, article.focusKeyword);
-  record('updated', { postId: saved.id, title: saved.title, kind: article.kind, score: review.score, words: review.words });
+  record('updated', { postId: saved.id, title: saved.title, kind: article.kind, score: review.score, words: review.words, detail: task ? `Approved improvement: ${task.summary}` : '' });
+  if (task) completeTask(task.id);
   if (input?.cover_image) tidySuppliedCover(saved.id);
   if (saved.status === 'published') notifySearchEngines(changedPaths('posts', { slug: post.slug, status: post.status }, saved));
   return { saved: true, id: saved.id, status: saved.status, url: postUrl(saved.slug), seo_score: review.score, words: review.words, notes: review.notes };
@@ -346,15 +398,33 @@ function publishArticle(input: any) {
   const post = ownedPost(input?.id);
   if (post.status === 'published') return { saved: true, id: post.id, status: 'published', url: postUrl(post.slug) };
   if (post.status !== 'draft') throw fail('Only drafts can be published.', 409);
-  const today = autoblogToday(settings);
-  if (today.remaining <= 0) throw fail(`Today’s maximum of ${settings.maxPerDay} published articles has been reached. Try again tomorrow.`, 429);
-  const kind = (one("SELECT kind FROM autoblog_log WHERE post_id = ? AND kind != '' ORDER BY created_at DESC LIMIT 1", [post.id]) as any)?.kind || 'explainer';
-  const review = reviewArticle({ kind, title: post.title, excerpt: post.excerpt, body_markdown: post.body_markdown, slug: post.slug, focus_keyword: post.focus_keyword, seo_title: post.seo_title, seo_description: post.seo_description, categories: parseList(post.categories_json), tags: parseList(post.tags_json), cover_image: post.cover_image, cover_alt: post.cover_alt, sources: [] }, settings, post.id);
-  if (!review.ok) return { saved: false, problems: review.problems, seo_score: review.score, next: 'Fix the draft with update_article, then publish again.' };
-  run("UPDATE blog_posts SET status = 'published', published_at = ?, updated_at = ? WHERE id = ?", [new Date().toISOString(), new Date().toISOString(), post.id]);
-  record('published', { postId: post.id, title: post.title, kind, score: review.score, words: review.words, detail: 'Published from a draft.' });
-  notifySearchEngines(changedPaths('posts', { slug: post.slug, status: 'draft' }, { slug: post.slug, status: 'published' }));
+  if (!hasBothImages(post)) throw fail('That article does not have its banner and sharing image yet, so it cannot be published. Make the banner and list it on a COVER line; the site publishes the article when the banner is attached.', 409);
+  if (autoblogToday(settings).remaining <= 0) throw fail(`Today’s maximum of ${settings.maxPerDay} published articles has been reached. Try again tomorrow.`, 429);
+  const result = publishDraft(post.id, 'Published from a draft.');
+  if (!result.published) return { saved: false, problems: result.problems || [result.reason], seo_score: result.score, next: 'Fix the draft with update_article, then publish again.' };
   return { saved: true, id: post.id, status: 'published', url: postUrl(post.slug), today: autoblogToday(settings) };
+}
+
+/* ------------------------------------------------------------------ topics and social posts */
+
+function proposeTopicsTool(input: any) {
+  if (!getAutoblogSettings().enabled) throw fail('Auto-blog is switched off in the site admin.', 403);
+  const results = proposeTopics(input?.topics, 'writer');
+  return { pass_mark: getEditorialSettings().threshold, topics: results.map((topic: any) => topic.saved === false ? topic : { id: topic.id, title: topic.title, score: topic.score, eligible: topic.eligible, blockers: topic.blockers, how_it_was_scored: topic.detail }),
+    next: 'Write only the topics marked eligible, passing each one’s id as topic_id to create_article. Do not rewrite a blocked topic just to push it over the mark.' };
+}
+
+function listTopicsTool(input: any) {
+  const status = ['open', 'written', 'dismissed', 'expired'].includes(input?.status) ? input.status : 'open';
+  return { topics: listTopics({ status, limit: 60 }).map((topic: any) => ({ id: topic.id, title: topic.title, angle: topic.angle, beat: topic.beat, kind: topic.kind, status: topic.status, score: topic.score, eligible: topic.eligible, blockers: topic.blockers })) };
+}
+
+function saveSocialPosts(input: any) {
+  if (!getAutoblogSettings().enabled) throw fail('Auto-blog is switched off in the site admin.', 403);
+  const post = ownedPost(input?.article_id);
+  if (post.status === 'archived') throw fail('That article has been archived by the owner.', 403);
+  const pack = createSocialPack(post.id, { facebook: input?.facebook, instagram: input?.instagram, linkedin: input?.linkedin, x: input?.x, threads: input?.threads, hashtags: input?.hashtags });
+  return { saved: true, article_id: post.id, note: 'These wait in the owner’s queue. Nothing is posted to any platform from here.', posts: pack.posts.map((item: any) => ({ platform: item.platform, status: item.status, written_by: item.writtenBy, length: item.length, limit: item.limit, link: item.link })) };
 }
 
 function listArticles(input: any) {
@@ -422,15 +492,28 @@ const articleFields = {
   slug: { ...text, description: 'Optional address. Made from the title when left out.' },
 };
 const TOOLS = [
-  { name: 'get_briefing', description: 'Call this first, every session. Returns the site, the writing brief and rules, the topics to cover, how many articles are still needed today and the daily maximum, existing titles (to avoid repeats), existing categories and tags, the pages you may link to, and any earlier articles that still need a banner.', inputSchema: { type: 'object', properties: {} }, run: briefing },
-  { name: 'create_article', description: 'Check and save one finished article. It is published immediately when it passes every check (or saved as a draft if the site is set to drafts or today’s maximum is reached). If it fails, nothing is saved and the problems are listed: fix them all and call again. Set dry_run to true to check without saving.', inputSchema: { type: 'object', properties: { ...articleFields, dry_run: { type: 'boolean', description: 'Only check; do not save.' }, save_as_draft: { type: 'boolean', description: 'Save as a draft even when publishing is allowed.' } }, required: ['kind', 'title', 'excerpt', 'body_markdown', 'focus_keyword', 'seo_description', 'categories', 'tags'] }, run: createArticle },
-  { name: 'update_article', description: 'Correct or improve an article that was created through this connection. Send only the fields that change. The result is checked like a new article.', inputSchema: { type: 'object', properties: { id: { ...text, description: 'The article id.' }, ...articleFields }, required: ['id'] }, run: updateArticle },
-  { name: 'publish_article', description: 'Publish a draft that was created through this connection, if the site allows publishing and today’s maximum has not been reached.', inputSchema: { type: 'object', properties: { id: text }, required: ['id'] }, run: publishArticle },
+  { name: 'get_briefing', description: 'Call this first, every session. Returns the site, the writing brief and rules, the topics to cover, how many articles are still needed today and the daily maximum, existing titles (to avoid repeats), existing categories and tags, the pages you may link to, any earlier articles that still need a banner, and under “editorial” what the site has learned: scored topics ready to write, what is trending, what readers search for, how recent articles performed, gaps in coverage and which subjects are over-covered.', inputSchema: { type: 'object', properties: {} }, run: briefing },
+  { name: 'create_article', description: 'Check and save one finished article on a topic that has been scored as eligible (pass its topic_id). It is always saved as a draft first; the site publishes it once its banner has been attached. If it fails the checks, nothing is saved and the problems are listed: fix them all and call again. Set dry_run to true to check without saving.', inputSchema: { type: 'object', properties: { ...articleFields, topic_id: { ...text, description: 'The id of the scored, eligible topic this article is about (from propose_topics or the briefing).' }, dry_run: { type: 'boolean', description: 'Only check; do not save.' }, save_as_draft: { type: 'boolean', description: 'Keep it as a draft even after its banner is attached.' } }, required: ['kind', 'title', 'excerpt', 'body_markdown', 'focus_keyword', 'seo_description', 'categories', 'tags'] }, run: createArticle },
+  { name: 'update_article', description: 'Correct or improve an article that was created through this connection. Send only the fields that change. The result is checked like a new article. A published article can only be changed for an improvement the owner approved (editorial.approved_improvements in the briefing).', inputSchema: { type: 'object', properties: { id: { ...text, description: 'The article id.' }, ...articleFields }, required: ['id'] }, run: updateArticle },
+  { name: 'publish_article', description: 'Publish a draft that was created through this connection, if the site allows publishing, the article has its banner and sharing image, and today’s maximum has not been reached. Normally not needed: drafts are published when their banner is attached.', inputSchema: { type: 'object', properties: { id: text }, required: ['id'] }, run: publishArticle },
   { name: 'list_articles', description: 'List articles on the blog, newest first. Use it to find related articles to link to, or to check what exists on a subject.', inputSchema: { type: 'object', properties: { status: { type: 'string', enum: ['draft', 'published', 'archived'] }, search: { ...text, description: 'Words to look for in titles and summaries.' }, limit: { type: 'integer', minimum: 1, maximum: 100 } } }, run: listArticles },
   { name: 'get_article', description: 'Read one article in full, by id or by the last part of its address.', inputSchema: { type: 'object', properties: { id: text }, required: ['id'] }, run: getArticle },
   { name: 'upload_image', description: 'Upload an image that you created or have the right to use (PNG, JPEG or WebP, up to 6 MB). With article_id it becomes that article’s banner: the site resizes it, adds the inscription and makes the sharing banner. Without article_id it returns a path for use inside an article body.', inputSchema: { type: 'object', properties: { data_base64: { ...text, description: 'The image file as base64.' }, mime_type: { type: 'string', enum: Object.keys(IMAGE_TYPES) }, article_id: { ...text, description: 'The article this is the banner for.' }, inscription: { ...text, description: 'Banner only: 2 to 4 plain words naming the topic.' }, alt: { ...text, description: 'Banner only: one plain sentence describing the image.' } }, required: ['data_base64', 'mime_type'] }, run: uploadImage },
+  { name: 'propose_topics', description: 'Send up to 12 topic ideas you have researched; the site scores each out of 100 and says whether it may be written. Do this before writing. Be honest: mark rumours as speculation, give real sources with their dates, and rate reader value by how much a non-expert can do with the article.', inputSchema: { type: 'object', properties: { topics: { type: 'array', minItems: 1, maxItems: 12, items: { type: 'object', properties: {
+      title: { ...text, description: 'The working title, 15 characters or more.' }, angle: { ...text, description: 'What the article will help the reader do or understand, in a sentence or two.' },
+      beat: { type: 'string', enum: BEATS.map(([key]) => key), description: 'The subject area.' }, kind: { type: 'string', enum: ARTICLE_KINDS },
+      region: { type: 'string', enum: ['global', 'africa', 'nigeria'], description: 'Who it matters to most.' },
+      evidence: { type: 'string', enum: ['verified', 'emerging', 'speculation'], description: 'verified: confirmed by the company or two independent reports. emerging: reported by one credible source. speculation: rumour, leak or prediction.' },
+      reader_value: { type: 'integer', minimum: 0, maximum: 100, description: 'How useful it is in practice to an ordinary reader.' }, reader_value_reason: { ...text, description: 'Why: what the reader can do after reading (40 characters or more).' },
+      sources: { type: 'array', items: { type: 'object', properties: { title: text, url: text, published_at: { ...text, description: 'The date the source was published (YYYY-MM-DD), when it shows one.' } }, required: ['url'] }, description: 'Pages you opened that support the topic.' },
+    }, required: ['title', 'angle', 'beat', 'kind', 'evidence', 'reader_value', 'reader_value_reason', 'sources'] } } }, required: ['topics'] }, run: proposeTopicsTool },
+  { name: 'list_topics', description: 'List scored topics: those still open to write (the default), or those written, dismissed or expired.', inputSchema: { type: 'object', properties: { status: { type: 'string', enum: ['open', 'written', 'dismissed', 'expired'] } } }, run: listTopicsTool },
+  { name: 'save_social_posts', description: 'Save the posts that promote one of your articles: a caption for each of Facebook, Instagram, LinkedIn, X and Threads. They wait in the owner’s queue; nothing is posted from here. Leave links out (a tracked link is added) and do not put hashtags in the captions.', inputSchema: { type: 'object', properties: { article_id: text,
+      facebook: { ...text, description: 'Conversational, 1 to 3 short paragraphs.' }, instagram: { ...text, description: 'A hook in the first line, then the value; the link goes in the bio.' }, linkedin: { ...text, description: 'Professional: the problem, what the article shows, a question to close.' },
+      x: { ...text, description: 'One punchy sentence. With hashtags and the link it must fit in 280 characters.' }, threads: { ...text, description: 'Casual, under 500 characters.' },
+      hashtags: { type: 'object', description: 'Optional hashtags for each platform, without the # sign.', properties: { facebook: textList, instagram: textList, linkedin: textList, x: textList, threads: textList } } }, required: ['article_id', 'facebook', 'instagram', 'linkedin', 'x', 'threads'] }, run: saveSocialPosts },
 ];
-const INSTRUCTIONS = 'This server publishes articles to a real, public website. Call get_briefing first and follow its rules. Research every article with web search and link your sources; never invent facts. Write one article at a time and save it with create_article. Stop when today.remaining is 0. You cannot delete articles or change ones you did not create.';
+const INSTRUCTIONS = 'This server publishes articles to a real, public website. Call get_briefing first and follow its rules. Research before choosing what to write, send your ideas to propose_topics, and write only topics it scores as eligible; the daily figure is a target, never a reason to publish something weak. Research every article with web search and link your sources; never invent facts. Write one article at a time and save it with create_article: it is saved as a draft and published by the site once its banner is attached. Then write its social posts with save_social_posts. Stop when today.remaining is 0. You cannot delete articles, change ones you did not create, or change a published article without an improvement the owner approved.';
 const PROTOCOLS = ['2025-06-18', '2025-03-26', '2024-11-05'];
 
 const calls = new Map<string, number[]>();
@@ -513,7 +596,10 @@ async function attachCover(post: any, bytes: Buffer, label: string, alt: string)
   run("UPDATE blog_posts SET cover_image = ?, cover_alt = ?, social_image = ?, cover_label = CASE WHEN ? != '' THEN ? ELSE cover_label END, updated_at = ? WHERE id = ?", [coverPath, coverAlt, socialPath, coverLabel, coverLabel, new Date().toISOString(), post.id]);
   record('image', { postId: post.id, title: post.title, detail: `Banner attached (${Math.round(cover.length / 1024)} KB).` });
   if (post.status === 'published') notifySearchEngines([`/blog/${post.slug}`]);
-  return { cover_image: coverPath, social_image: socialPath };
+  // The banner was the last thing missing: a draft written here goes out now, if everything else allows.
+  let outcome: { published: boolean; reason: string } = { published: post.status === 'published', reason: '' };
+  if (post.status === 'draft' && createdHere(post.id) && !heldBack(post.id)) outcome = publishDraft(post.id, 'Published when its banner was attached.');
+  return { cover_image: coverPath, social_image: socialPath, status: outcome.published ? 'published' : post.status, ...(outcome.reason ? { not_published_because: outcome.reason } : {}) };
 }
 
 /**

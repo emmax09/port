@@ -255,7 +255,7 @@ export function AutoblogCenter({ csrfToken }: { csrfToken: string }) {
           <p className="ab-today-note">{today.stillNeeded ? <>{today.stillNeeded} more to reach today’s goal of {today.minPerDay}.</> : today.minPerDay ? <>Today’s goal of {today.minPerDay} is met.</> : <>No daily goal is set.</>} {today.remaining ? `Room for ${today.remaining} more.` : 'The daily maximum is reached.'}</p>
         </div>
         <div className="ab-facts">
-          <div className="ab-fact"><span>Saved as drafts today</span><strong>{today.drafted}</strong></div>
+          <div className="ab-fact"><span>Written today, still drafts</span><strong>{today.drafted}</strong></div>
           <div className={`ab-fact${today.rejected ? ' is-warn' : ''}`}><span>Turned away today</span><strong>{today.rejected}</strong></div>
           <div className="ab-fact is-wide"><span>Last contact from the writer</span><strong className="is-text">{data.state.lastSeenAt ? prettyDate(data.state.lastSeenAt, { dateStyle: 'medium', timeStyle: 'short' }) : 'Not connected yet'}</strong>{data.state.client && <small>{data.state.client}</small>}</div>
         </div>

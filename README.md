@@ -121,6 +121,45 @@ Things to know:
 - If a deployment restarts the container during a session, that session's remaining articles fail and the next session carries on. Articles already published are unaffected, and an article left without a banner is picked up by the next session.
 - The writer defaults to GPT-6 Luna at max reasoning. Set `AUTOBLOG_MODEL` / `AUTOBLOG_EFFORT` in the writer's settings file to change it.
 - The daily limit, the quality bar and the on/off switch are in Admin → Auto-blog → Settings and are enforced by the site, not by the scripts.
+- Every article is saved as a draft first. The site publishes it when its banner is attached at the end of the session, provided it still passes every check and the day's maximum has room. An article without its banner and sharing image stays a draft; the next session tries the banner again.
+- The writer must have each topic scored by the site (see Editorial intelligence below) before writing it. The daily figures (new installs default to 8 hoped for, 15 at most) are a target, not a quota: with no topic that passes, nothing is written. A site that already has its own figures saved in Admin → Auto-blog → Settings keeps them.
+- A published article can only be changed by the writer for an improvement you approved in Admin → Editorial → Improve.
+
+### Editorial intelligence
+
+Admin → Editorial decides what is worth writing, from real figures. It runs inside the site: no extra process, no extra port, nothing else that opens the database.
+
+**What it does**
+
+- **Trends.** Reads Google's public list of trending searches for the countries you choose (Nigeria, South Africa, Kenya and the United States to begin with), keeps the technology ones, and marks which the site has not covered. No account is needed.
+- **Search and Analytics.** Reads Google Search Console (clicks, impressions, click-through rate, position, queries, pages) and Google Analytics 4 (page views, engaged time, how visitors arrived) once a day. Access is read-only: the only permissions ever requested are `webmasters.readonly` and `analytics.readonly`.
+- **Topic scoring.** The AI writer researches ideas and sends them to the site, which scores each out of 100: search interest 25, practical reader value 25, how the subject performs on the site 15, originality and gaps 15, timeliness 10, source reliability 10. An idea needs 75 and must break no rule (no speculation as fact, real sources, two different websites for news, no medical, legal or financial advice, nothing that helps break into accounts, no repeat of an existing article, and programming and AI kept under their share of recent articles). When a part cannot be measured it is left out, the rest is re-weighted to 100, and the idea says so.
+- **Improvements.** Finds headlines seen often but clicked rarely, articles competing for the same search, articles gone out of date and related articles not linked together. These are suggestions only. Nothing changes a published article until you approve that suggestion.
+- **Weekly and monthly analysis.** Saved automatically; the monthly one adds category recommendations.
+- **Social queue.** Every published article gets a post for Facebook, Instagram, LinkedIn, X and Threads, with hashtags, a link carrying UTM tags (`utm_source=<platform>&utm_medium=social&utm_campaign=article`) and the article's sharing image. Posts wait as pending; you approve, post by hand (copy, or open the platform's compose window) and record them as published or failed. The site posts nothing by itself.
+
+A figure that is not known is shown as "Not available" with the reason. It is never shown as 0.
+
+**Connecting Google (once)**
+
+1. In [Google Cloud](https://console.cloud.google.com) create or pick a project and enable **Google Search Console API** and **Google Analytics Data API**.
+2. IAM & Admin → Service accounts → create one (it needs no roles) → Keys → Add key → JSON.
+3. Put the key on the server, readable only by root, and mount it into the container read-only. For example save it as `/etc/codecstudio/production/google-reader.json` (`chmod 600`), add a read-only mount of that file to the existing container definition, and add to `/etc/codecstudio/production/app.env`:
+   ```sh
+   GOOGLE_SERVICE_ACCOUNT_FILE=/run/secrets/google-reader.json   # the path inside the container
+   ```
+   If changing the container's mounts is not convenient, put the key in the env file instead, as one line: `GOOGLE_SERVICE_ACCOUNT_JSON=$(base64 -w0 google-reader.json)`.
+4. Search Console → Settings → Users and permissions → add the service account's email with **Restricted** permission.
+5. Google Analytics → Admin → Property access management → add the same email as **Viewer**.
+6. Restart the container, open Admin → Editorial → Connections, enter the Search Console property (exactly as Search Console shows it, for example `sc-domain:codecstudio.xyz`) and the numeric Analytics property ID, save, and press **Fetch now**. The history at the bottom shows each attempt and, when one fails, Google's reason.
+
+Things to know:
+
+- The key is read from the server's environment only. It is not stored in the database, not sent to the browser and not given to the AI writer. The writer's briefing contains guidance (topics, trends, search phrases, gaps) and nothing that identifies the Google account or a visitor.
+- **Analytics needs its tag on the site.** This site does not load Google's tag today (its own Analytics screen counts visits without it, and the site's security policy blocks third-party scripts). Until a GA4 tag is added, the Analytics connection will work but report no visits, and the screen says so. Search Console and trends need no tag.
+- Search Console reports two or three days behind, and a new property can take several days to show anything.
+- Set `EDITORIAL_SCHEDULE=off` to stop the automatic fetching and analyses; "Fetch now" still works.
+- New tables are added by migration `016_editorial.sql`. It only creates tables; no existing table or row is changed.
 
 ### Running it somewhere else
 
