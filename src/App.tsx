@@ -1,10 +1,10 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { useScrollProgress, useScrollReveal } from './scrollReveal.ts';
 import { useSiteInteractions } from './interactions.ts';
-import { HomePreloader } from './Preloader.tsx';
+import { HomePreloader, coverClick } from './Preloader.tsx';
 import { checkEmail, checkName, ProcessOverlay, useProcess } from './ProcessOverlay.tsx';
 import { ChatRichText } from './ChatRichText.tsx';
-import { BookingButton, BookingCallout, BookingPage } from './Booking.tsx';
+import { BookingButton, BookingCallout, BookingPage, useBookingInfo } from './Booking.tsx';
 import { cleanAmount, currencyOptions, currencySymbol, defaultCurrency, formatAmount } from './currency.ts';
 const siteTone = () => (typeof document !== 'undefined' && document.querySelector('.portfolio-app')?.getAttribute('data-theme') === 'light' ? 'light' : 'dark');
 import { apiRequest, prettyDate } from './api.ts';
@@ -175,6 +175,7 @@ function Header({ content, pathname, theme, onToggleTheme }) {
   const navPanel = useRef(null);
   const closeMenuButton = useRef(null);
   const home = pathname === '/';
+  const booking = useBookingInfo();
   const brandName = content?.profile?.brandName || 'codecSTUDIO';
   const workActive = pathname === '/projects' || pathname.startsWith('/projects/');
   const journalActive = pathname === '/blog' || pathname.startsWith('/blog/');
@@ -247,6 +248,7 @@ function Header({ content, pathname, theme, onToggleTheme }) {
           <a href={resumeHref} onClick={closeMenu}>Resume</a>
           <a href={home && content?.services?.length ? '#pricing' : '/#pricing'} onClick={closeMenu}>Pricing</a>
           <a href="/blog" aria-current={journalActive ? 'page' : undefined} onClick={closeMenu}>Blog</a>
+          {booking?.enabled && <a href="/book" aria-current={pathname === '/book' ? 'page' : undefined} onClick={(event) => { closeMenu(); if (pathname !== '/book') coverClick('/book', 'Opening the calendar')(event); }}>Schedule</a>}
           <div className="nav-actions">
             <SharedActionButton variant="header" href="/contact" onClick={closeMenu} label="Let’s Talk" icon={<svg viewBox="0 0 20 20"><path d="M3.5 3h13a1 1 0 0 1 1 1v9.5a1 1 0 0 1-1 1H9l-5.5 3V4a1 1 0 0 1 0-1Z" /></svg>} />
             <ThemeToggle theme={theme} onToggle={onToggleTheme} className="theme-toggle-desktop" />
@@ -313,12 +315,12 @@ function Hero({ content }) {
     <section className="hero" id="top" aria-labelledby="hero-title">
       <div className="hero-inner section-wrap">
         <div className="hero-copy">
-          <h1 id="hero-title"><span className="hero-hello">Hey <img className="hero-wave" src="/assets/antux/hand-wave.png" alt="" aria-hidden="true" /></span> <span className="hero-name">I'm {ownerName}</span></h1>
+          <h1 id="hero-title"><span className="hero-hello">Hey,</span> <span className="hero-name">I'm {ownerName}</span></h1>
           <h2 className="hero-role hero-role-typed" aria-label={roleList.join(', ')}><span className="hero-role-prompt" aria-hidden="true">&gt;</span><span className="hero-role-text" aria-hidden="true">{typedRole}</span><span className="hero-role-caret" aria-hidden="true" /></h2>
           <p className="hero-summary">{heroDescriptionParts.map((part, index) => index % 2 === 1 ? <strong key={`hero-copy-${index}`}>{part}</strong> : part)}</p>
           <div className="hero-cta-row">
             <SharedActionButton variant="hero" href="/contact" label={home.primaryAction || 'Start a Project'} icon={<svg viewBox="0 0 24 24"><path d="M12 19V5m0 0 6 6m-6-6-6 6" /></svg>} />
-            <a className="hero-cta hero-cta-secondary" href="#portfolio">{home.secondaryAction || 'View My Work'} <span aria-hidden="true">↗</span></a>
+            <a className="hero-cta hero-cta-secondary" href="#portfolio">{home.secondaryAction || 'View My Work'} <span aria-hidden="true"><ArrowGlyph /></span></a>
             {profile.resumeUrl && <a className="hero-cta hero-cta-secondary hero-cta-cv" href={profile.resumeUrl} target="_blank" rel="noreferrer" download={profile.resumeUrl.startsWith('/uploads/') ? `${(ownerName || 'cv').replace(/\s+/g, '-')}-CV.pdf` : undefined}>Download CV <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 19.5h14" /></svg></a>}
           </div>
           <nav className="hero-socials hero-socials-sample" aria-label="Social profiles">
@@ -471,7 +473,7 @@ function ServicesSection({ services, heading = 'Your website should do more than
             <div className="service-card-content">
               <h3>{service.title}</h3><p>{service.summary}</p>
               {service.details?.length > 0 && <ul>{service.details.map((detail) => <li key={detail}>{detail}</li>)}</ul>}
-              <div className="service-card-bottom">{service.available === false ? <span className="service-unavailable">Currently unavailable</span> : <a className="service-card-link" href="/contact">{service.ctaText || 'Discuss this service'} <span aria-hidden="true">↗</span></a>}</div>
+              <div className="service-card-bottom">{service.available === false ? <span className="service-unavailable">Currently unavailable</span> : <a className="service-card-link" href="/contact">{service.ctaText || 'Discuss this service'} <span aria-hidden="true"><ArrowGlyph /></span></a>}</div>
             </div>
           </article>;
         })}
@@ -687,7 +689,7 @@ function PricingSection({ services = [] }) {
     <div className="section-heading section-heading-centered"><div><p className="eyebrow">Pricing</p><h2 id="pricing-title">A clear scope before we build.</h2></div><p className="section-intro">Every project is scoped around what it needs. Tell me what you have in mind and I’ll suggest a practical next step.</p></div>
     <div className="pricing-showcase">
       <article className="pricing-card">
-        <div className="pricing-card-top"><span>Project pricing</span><span className="pricing-card-mark" aria-hidden="true">↗</span></div>
+        <div className="pricing-card-top"><span>Project pricing</span><span className="pricing-card-mark" aria-hidden="true"><ArrowGlyph /></span></div>
         <h3>Custom quote</h3>
         <p>Every project has its own goals and moving parts. I’ll learn what you need, define a clear scope, and provide a quote before work begins.</p>
         <div className="pricing-includes-label">Services I can help with</div>
@@ -732,19 +734,20 @@ function JournalPostCard({ post }) {
     <a className={`journal-post-cover${post.coverImage ? '' : ' is-placeholder'}`} href={`/blog/${encodeURIComponent(post.slug)}`} aria-label={`Read ${post.title}`}>
       {post.coverImage ? <img src={post.coverImage} alt={post.coverAlt || ''} loading="lazy" /> : <span className="journal-cover-mark" aria-hidden="true">&lt;/&gt;</span>}
       <span className="journal-cover-category">{category}</span>
+      {post.coverImage && post.coverLabel && <span className="cover-inscription" aria-hidden="true">{post.coverLabel}</span>}
     </a>
     <div className="journal-post-content">
       <div className="journal-post-meta"><span>{category}</span>{post.publishedAt && <time dateTime={post.publishedAt}>{prettyDate(post.publishedAt)}</time>}</div>
       <h3><a href={`/blog/${encodeURIComponent(post.slug)}`}>{post.title}</a></h3>
       <p>{post.excerpt}</p>
-      <a className="journal-post-link" href={`/blog/${encodeURIComponent(post.slug)}`}>Read article <span aria-hidden="true">↗</span></a>
+      <a className="journal-post-link" href={`/blog/${encodeURIComponent(post.slug)}`}>Read article <span aria-hidden="true"><ArrowGlyph /></span></a>
     </div>
   </article>;
 }
 
 function RecentWriting({ posts }) {
   if (!posts?.length) return null;
-  return <section className="writing-section section-wrap" id="writing" aria-labelledby="writing-title"><div className="section-heading section-heading-centered"><div><p className="eyebrow">Writing</p><h2 id="writing-title">Ideas, notes, and useful details<span className="heading-period">.</span></h2></div><a className="text-link" href="/blog">All articles <span aria-hidden="true">↗</span></a></div><div className="post-grid">{posts.map((post) => <PostCard post={post} key={post.id} />)}</div></section>;
+  return <section className="writing-section section-wrap" id="writing" aria-labelledby="writing-title"><div className="section-heading section-heading-centered"><div><p className="eyebrow">Writing</p><h2 id="writing-title">Ideas, notes, and useful details<span className="heading-period">.</span></h2></div><a className="text-link" href="/blog">All articles <span aria-hidden="true"><ArrowGlyph /></span></a></div><div className="post-grid">{posts.map((post) => <PostCard post={post} key={post.id} />)}</div></section>;
 }
 
 function ContactBlock({ content }) {
@@ -764,7 +767,7 @@ function ContactBlock({ content }) {
 function Footer({ content }) {
   const email = content.profile?.email;
   const socials = content.profile?.socials || [];
-  return <footer className="site-footer"><div className="section-wrap footer-inner"><div className="footer-main"><Brand name={content.profile?.brandName || 'codecSTUDIO'} footer /><p>Thoughtful design. Clear communication. Solid builds.</p></div><div className="footer-bottom"><span>© {new Date().getFullYear()} {content.profile?.brandName || 'codecSTUDIO'}</span></div><div className="footer-contact">{email && <a href={`mailto:${email}`}>{email}</a>}{socials.map((item) => <a href={item.url} key={`${item.label}-${item.url}`} target="_blank" rel="noreferrer">{item.label} ↗</a>)}<BookingButton className="footer-booking">Book a call</BookingButton><a href="/privacy">Privacy</a>{content.features?.termsEnabled && <a href="/terms">Terms</a>}</div></div></footer>;
+  return <footer className="site-footer"><div className="section-wrap footer-inner"><div className="footer-main"><Brand name={content.profile?.brandName || 'codecSTUDIO'} footer /><p>Thoughtful design. Clear communication. Solid builds.</p></div><div className="footer-bottom"><span>© {new Date().getFullYear()} {content.profile?.brandName || 'codecSTUDIO'}</span></div><div className="footer-contact">{email && <a href={`mailto:${email}`}>{email}</a>}{socials.map((item) => <a href={item.url} key={`${item.label}-${item.url}`} target="_blank" rel="noreferrer">{item.label} <ArrowGlyph /></a>)}<BookingButton className="footer-booking">Book a call</BookingButton><a href="/privacy">Privacy</a>{content.features?.termsEnabled && <a href="/terms">Terms</a>}</div></div></footer>;
 }
 
 const INQUIRY_BUDGETS = ['Under $500', '$500 – $1,500', '$1,500 – $3,000', '$3,000 – $5,000', '$5,000 – $10,000', '$10,000+', 'Not sure yet'];
@@ -866,10 +869,16 @@ function ContactPage({ content }) {
   return <main id="main" className="contact-page-main">
     <header className="section-wrap contact-page-intro">
       <div className="contact-page-intro-copy"><p className="eyebrow">Get in touch</p><h1>Let’s talk about your <span>project.</span></h1><p>Tell me what you’re building and what you need it to do. A short note is enough to get started.</p></div>
-      {email && <a className="contact-page-email" href={`mailto:${email}`}><span>Email me directly</span><strong>{email}</strong><span aria-hidden="true">↗</span></a>}
+      {email && <a className="contact-page-email" href={`mailto:${email}`}><span>Email me directly</span><strong>{email}</strong><span aria-hidden="true"><ArrowGlyph /></span></a>}
     </header>
     <ContactBlock content={content} />
   <PageSchema /></main>;
+}
+
+// The diagonal arrow used on links and buttons. Drawn as an icon (not typed as a character) because
+// phones replace the arrow character with a colour emoji.
+function ArrowGlyph({ down = false }: { down?: boolean }) {
+  return <svg className="arrow-glyph" viewBox="0 0 24 24" width="1em" height="1em" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false"><path d={down ? 'M7 7l10 10M17 8v9H8' : 'M7 17 17 7M8 7h9v9'} /></svg>;
 }
 
 const PROJECTS_PER_PAGE = 9;
@@ -1005,14 +1014,14 @@ function ContentBlockList({ blocks = [], className = 'case-body case-block-conte
       content = <List className="case-block-list" style={textStyle}>{(block.items || []).map((item, itemIndex) => <li style={textStyle} key={`${key}-${itemIndex}`}>{item}</li>)}</List>;
     }
     else if (block.type === 'callout') content = <aside className="case-block-callout" style={publishedBlockPanelStyle(block.style, textStyle, frameStyle)}>{block.title && <h3 style={textStyle}>{block.title}</h3>}{block.text && <p style={textStyle}>{block.text}</p>}</aside>;
-    else if (block.type === 'button') content = block.url ? <div className={`case-block-button-wrap is-${block.align || 'left'}`}><a className={`case-block-button is-${block.variant || 'primary'}`} style={publishedBlockButtonStyle(block.style)} href={block.url} target="_blank" rel="noreferrer"><span>{block.label || 'Learn more'}</span><b aria-hidden="true">↗</b></a></div> : null;
-    else if (block.type === 'cta') content = <aside className="case-block-cta" style={publishedBlockPanelStyle(block.style, textStyle, frameStyle)}>{block.title && <h3 style={textStyle}>{block.title}</h3>}{block.text && <p style={textStyle}>{block.text}</p>}{block.url && <a className="case-block-button is-primary" href={block.url} target="_blank" rel="noreferrer"><span>{block.label || 'Learn more'}</span><b aria-hidden="true">↗</b></a>}</aside>;
+    else if (block.type === 'button') content = block.url ? <div className={`case-block-button-wrap is-${block.align || 'left'}`}><a className={`case-block-button is-${block.variant || 'primary'}`} style={publishedBlockButtonStyle(block.style)} href={block.url} target="_blank" rel="noreferrer"><span>{block.label || 'Learn more'}</span><b aria-hidden="true"><ArrowGlyph /></b></a></div> : null;
+    else if (block.type === 'cta') content = <aside className="case-block-cta" style={publishedBlockPanelStyle(block.style, textStyle, frameStyle)}>{block.title && <h3 style={textStyle}>{block.title}</h3>}{block.text && <p style={textStyle}>{block.text}</p>}{block.url && <a className="case-block-button is-primary" href={block.url} target="_blank" rel="noreferrer"><span>{block.label || 'Learn more'}</span><b aria-hidden="true"><ArrowGlyph /></b></a>}</aside>;
     else if (block.type === 'divider') content = <hr className="case-block-divider" />;
     else if (block.type === 'spacer') content = <div className="case-block-spacer" style={{ height: `${Math.max(0, Math.min(360, Number(block.height) || 48))}px` }} aria-hidden="true" />;
     else if (block.type === 'video') {
       const embedUrl = projectVideoEmbed(block.url);
       if (embedUrl) content = <figure className="case-block-video"><div><iframe src={embedUrl} title={block.caption || 'Project video'} loading="lazy" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowFullScreen referrerPolicy="strict-origin-when-cross-origin" /></div>{block.caption && <figcaption>{block.caption}</figcaption>}</figure>;
-      else content = block.url ? <p className="case-block-video-link" style={textStyle}><a href={block.url} target="_blank" rel="noreferrer">{block.caption || 'Watch project video'} ↗</a></p> : null;
+      else content = block.url ? <p className="case-block-video-link" style={textStyle}><a href={block.url} target="_blank" rel="noreferrer">{block.caption || 'Watch project video'} <ArrowGlyph /></a></p> : null;
     }
     return content ? <div className="case-content-block" style={wrapperStyle} key={key}>{content}</div> : null;
   })}</div>;
@@ -1170,7 +1179,8 @@ function BlogIndexPage() {
       {showFeatured && <section className="section-wrap blog-featured-section" aria-labelledby="blog-featured-title">
         <a className={`blog-featured-card${posts[0].coverImage ? '' : ' is-placeholder'}`} href={`/blog/${encodeURIComponent(posts[0].slug)}`}>
           {posts[0].coverImage && <img src={posts[0].coverImage} alt={posts[0].coverAlt || ''} fetchPriority="high" />}
-          <div className="blog-featured-content"><span className="blog-featured-category">{posts[0].categories?.[0] || 'Field notes'}</span><h2 id="blog-featured-title">{posts[0].title}</h2><p>{posts[0].excerpt}</p><div className="blog-featured-byline"><span className="blog-author-mark">{(posts[0].author || brand.name).slice(0, 1).toUpperCase()}</span><span>{posts[0].author || brand.name}{posts[0].publishedAt && <> <i aria-hidden="true">·</i> {prettyDate(posts[0].publishedAt)}</>}</span><b aria-hidden="true">↗</b></div></div>
+          {posts[0].coverImage && posts[0].coverLabel && <span className="cover-inscription is-large" aria-hidden="true">{posts[0].coverLabel}</span>}
+          <div className="blog-featured-content"><span className="blog-featured-category">{posts[0].categories?.[0] || 'Field notes'}</span><h2 id="blog-featured-title">{posts[0].title}</h2><p>{posts[0].excerpt}</p><div className="blog-featured-byline"><span className="blog-author-mark">{(posts[0].author || brand.name).slice(0, 1).toUpperCase()}</span><span>{posts[0].author || brand.name}{posts[0].publishedAt && <> <i aria-hidden="true">·</i> {prettyDate(posts[0].publishedAt)}</>}</span><b aria-hidden="true"><ArrowGlyph /></b></div></div>
         </a>
       </section>}
       <section className="section-wrap blog-library" aria-labelledby="blog-library-title" ref={libraryRef}>
@@ -1184,7 +1194,7 @@ function BlogIndexPage() {
           <ProjectsPagination page={current} pageCount={pageCount} onChange={goToPage} label="Blog pages" />
         </div> : showFeatured ? <p className="blog-featured-only">That’s the latest for now. New notes are on the way.</p> : <div className="blog-no-results"><span aria-hidden="true">/</span><h3>No matching articles</h3><p>Try another search or choose a different topic.</p><button type="button" onClick={() => { pickCategory('All'); setSearch(''); }}>Clear filters</button></div>}
       </section>
-    </> : <div className="section-wrap"><div className="blog-empty"><span className="empty-code-mark" aria-hidden="true">&lt;/&gt;</span><div><p className="eyebrow">Writing</p><h2>No articles yet.</h2><p>There are no published articles to read yet.</p><a className="text-link" href="/contact">Contact me <span aria-hidden="true">↗</span></a></div></div></div>}
+    </> : <div className="section-wrap"><div className="blog-empty"><span className="empty-code-mark" aria-hidden="true">&lt;/&gt;</span><div><p className="eyebrow">Writing</p><h2>No articles yet.</h2><p>There are no published articles to read yet.</p><a className="text-link" href="/contact">Contact me <span aria-hidden="true"><ArrowGlyph /></span></a></div></div></div>}
   <PageSchema /></main>;
 }
 
@@ -1257,7 +1267,7 @@ function BlogArticlePage({ slug, recentPosts = [] }) {
     {(post.contentBlocks?.length || post.bodyHtml) && <section className="article-reading-layout" aria-label="Article content">
       <aside className="article-outline">
         <div className="article-outline-heading"><p>In this article</p><span>{String(articleSections.length).padStart(2, '0')} sections</span></div>
-        {articleSections.length > 0 ? <nav aria-label="Article sections">{articleSections.map((section, index) => <a href={`#${section.id}`} key={section.id}><span>{String(index + 1).padStart(2, '0')}</span><strong>{section.title}</strong><i aria-hidden="true">↘</i></a>)}</nav> : <p className="article-outline-empty">A short read from the codecSTUDIO journal.</p>}
+        {articleSections.length > 0 ? <nav aria-label="Article sections">{articleSections.map((section, index) => <a href={`#${section.id}`} key={section.id}><span>{String(index + 1).padStart(2, '0')}</span><strong>{section.title}</strong><i aria-hidden="true"><ArrowGlyph down /></i></a>)}</nav> : <p className="article-outline-empty">A short read from the codecSTUDIO journal.</p>}
         <div className="article-outline-footer"><span>Reading time</span><strong>{readingMinutes} min</strong></div>
         <div className="article-share"><p>Share this article</p><div className="article-share-actions">
           <button type="button" onClick={shareArticle} aria-label="Share article" title="Share article"><ArticleShareIcon kind="share" /></button>
@@ -1273,7 +1283,7 @@ function BlogArticlePage({ slug, recentPosts = [] }) {
     </section>}
     <ArticleComments slug={slug} />
     {post.tags?.length > 0 && <div className="article-tags"><span>Filed under</span>{post.tags.map((tag) => <span className="article-tag" key={tag}>{tag}</span>)}</div>}
-    {relatedPosts.length > 0 && <aside className="related-articles"><div className="related-articles-heading"><p className="eyebrow">Keep reading</p><h2>More notes<span>.</span></h2></div>{relatedPosts.map((item) => <a href={`/blog/${encodeURIComponent(item.slug)}`} key={item.id}><span>{item.categories?.[0] || 'FIELD NOTES'}</span><strong>{item.title}</strong><i aria-hidden="true">↗</i></a>)}</aside>}
+    {relatedPosts.length > 0 && <aside className="related-articles"><div className="related-articles-heading"><p className="eyebrow">Keep reading</p><h2>More notes<span>.</span></h2></div>{relatedPosts.map((item) => <a href={`/blog/${encodeURIComponent(item.slug)}`} key={item.id}><span>{item.categories?.[0] || 'FIELD NOTES'}</span><strong>{item.title}</strong><i aria-hidden="true"><ArrowGlyph /></i></a>)}</aside>}
     <PageSchema post={post} />
   </main>;
 }
@@ -1281,7 +1291,7 @@ function BlogArticlePage({ slug, recentPosts = [] }) {
 function AboutPage({ content }) {
   useStaticPageMeta('/about');
   const profile = content.profile || {};
-  return <main id="main" className="public-page"><h1 className="sr-only">{staticPageMeta('/about', content)?.title || 'About'}</h1><AboutSection content={content} compact /><PageSchema /><div className="about-details section-wrap">{profile.role && <div><span>FOCUS</span><p>{profile.role}</p></div>}{profile.location && <div><span>LOCATION</span><p>{profile.location}</p></div>}{profile.resumeUrl && <div><span>RÉSUMÉ</span><p><a href={profile.resumeUrl} target="_blank" rel="noreferrer">View résumé ↗</a></p></div>}{profile.email && <div><span>CONTACT</span><p><a href={`mailto:${profile.email}`}>{profile.email} ↗</a></p></div>}</div><ServicesSection services={content.services} compact /></main>;
+  return <main id="main" className="public-page"><h1 className="sr-only">{staticPageMeta('/about', content)?.title || 'About'}</h1><AboutSection content={content} compact /><PageSchema /><div className="about-details section-wrap">{profile.role && <div><span>FOCUS</span><p>{profile.role}</p></div>}{profile.location && <div><span>LOCATION</span><p>{profile.location}</p></div>}{profile.resumeUrl && <div><span>RÉSUMÉ</span><p><a href={profile.resumeUrl} target="_blank" rel="noreferrer">View résumé <ArrowGlyph /></a></p></div>}{profile.email && <div><span>CONTACT</span><p><a href={`mailto:${profile.email}`}>{profile.email} <ArrowGlyph /></a></p></div>}</div><ServicesSection services={content.services} compact /></main>;
 }
 
 function PrivacyPage() {
@@ -1799,9 +1809,9 @@ function ChatWidget({ content }) {
         <h2 id="chat-title" className="sr-only">codecSTUDIO site assistant</h2>
 
         {view === 'home' && <div className="chat-home">
-          <div className="chat-home-greeting"><p>Hi{contact?.name ? `, ${contact.name.split(/\s+/)[0]}` : ' there'} <span aria-hidden="true">👋</span></p><h3>How can I help?</h3><span>Ask about services, recent work, or starting a project.</span>{content.chatbot?.aiPowered && <small className="chat-ai-disclosure">AI replies may send your messages and recent context to OpenAI. The name and email fields are not included.</small>}</div>
+          <div className="chat-home-greeting"><p>Hi{contact?.name ? `, ${contact.name.split(/\s+/)[0]}` : ' there'}</p><h3>How can I help?</h3><span>Ask about services, recent work, or starting a project.</span>{content.chatbot?.aiPowered && <small className="chat-ai-disclosure">AI replies may send your messages and recent context to OpenAI. The name and email fields are not included.</small>}</div>
           <button className="chat-home-action" type="button" onClick={() => selectedConversation && !selectedConversation.endedAt ? setView('messages') : startConversation()}><span><strong>Send a message</strong><small>Ask about a project or service</small></span><b aria-hidden="true">→</b></button>
-          <button className="chat-home-info" type="button" onClick={() => setView('help')}><span className="chat-home-info-icon" aria-hidden="true">?</span><span><strong>Find an answer</strong><small>Browse common questions</small></span><b aria-hidden="true">↗</b></button>
+          <button className="chat-home-info" type="button" onClick={() => setView('help')}><span className="chat-home-info-icon" aria-hidden="true">?</span><span><strong>Find an answer</strong><small>Browse common questions</small></span><b aria-hidden="true"><ArrowGlyph /></b></button>
           <button className="chat-human-request" type="button" onClick={() => { void send('I’d like to speak with Emmanuel.', contactRef.current, true); }}><span>Prefer a person?</span><strong>Talk to Emmanuel <b aria-hidden="true">→</b></strong></button>
           <div className="chat-home-help"><p className="chat-home-help-title">HELP CENTER</p>{helpSearchField}
             <div className="chat-home-help-list">{filteredHelp.slice(0, helpSearch ? 6 : 3).map((faq) => <button type="button" key={faq.id || faq.question} onClick={() => { setExpandedHelp(faq.question); setView('help'); }}><span>{faq.question}</span><b aria-hidden="true">›</b></button>)}
@@ -1829,7 +1839,7 @@ function ChatWidget({ content }) {
           </div>}
           {messages.map((message, index) => <div className={`chat-message-row ${message.role}`} key={`${message.sequence || index}-${message.role}`}>
             {message.role === 'assistant' && <span className="chat-message-avatar" aria-hidden="true"><ChatGlyph /></span>}
-            <div className={`chat-message ${message.role}`}>{message.sender === 'operator' && <strong className="chat-message-sender">Emmanuel</strong>}{message.role === 'assistant' ? <ChatRichText text={message.text} streaming={message.streaming} /> : <p>{message.text}{message.streaming && <span className="chat-caret" aria-hidden="true" />}</p>}{message.link && !message.streaming && <a className="chat-message-link" href={message.link}>{message.linkLabel} <span aria-hidden="true">↗</span></a>}</div>
+            <div className={`chat-message ${message.role}`}>{message.sender === 'operator' && <strong className="chat-message-sender">Emmanuel</strong>}{message.role === 'assistant' ? <ChatRichText text={message.text} streaming={message.streaming} /> : <p>{message.text}{message.streaming && <span className="chat-caret" aria-hidden="true" />}</p>}{message.link && !message.streaming && <a className="chat-message-link" href={message.link}>{message.linkLabel} <span aria-hidden="true"><ArrowGlyph /></span></a>}</div>
           </div>)}
           {(() => {
             const last = messages[messages.length - 1];
@@ -1860,7 +1870,7 @@ function ChatWidget({ content }) {
         </div>}
 
         {view === 'help' && <div className="chat-help-screen"><div className="chat-help-heading"><p>HELP CENTER</p><h3>Find an answer</h3><span>Browse common questions or search for what you need.</span></div>{helpSearchField}
-          <div className="chat-help-list">{filteredHelp.map((faq) => <div className="chat-help-item" key={faq.id || faq.question}><button type="button" aria-expanded={expandedHelp === faq.question} onClick={() => setExpandedHelp((current) => current === faq.question ? '' : faq.question)}><span>{faq.question}</span><b aria-hidden="true">{expandedHelp === faq.question ? '−' : '+'}</b></button>{expandedHelp === faq.question && <div className="chat-help-answer"><p>{faq.answer}</p><button type="button" onClick={() => send(faq.question)}>Ask in chat <span aria-hidden="true">↗</span></button></div>}</div>)}
+          <div className="chat-help-list">{filteredHelp.map((faq) => <div className="chat-help-item" key={faq.id || faq.question}><button type="button" aria-expanded={expandedHelp === faq.question} onClick={() => setExpandedHelp((current) => current === faq.question ? '' : faq.question)}><span>{faq.question}</span><b aria-hidden="true">{expandedHelp === faq.question ? '−' : '+'}</b></button>{expandedHelp === faq.question && <div className="chat-help-answer"><p>{faq.answer}</p><button type="button" onClick={() => send(faq.question)}>Ask in chat <span aria-hidden="true"><ArrowGlyph /></span></button></div>}</div>)}
             {filteredHelp.length === 0 && <p className="chat-help-empty">No matching questions. Try another search or send a message.</p>}
           </div>
           <button className="chat-help-message" type="button" onClick={() => selectedConversation && !selectedConversation.endedAt ? setView('messages') : startConversation()}>Send a message <span aria-hidden="true">→</span></button>

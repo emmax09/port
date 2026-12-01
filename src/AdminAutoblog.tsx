@@ -130,7 +130,7 @@ function LogRow({ item, expanded, onToggle }) {
       <span className="seo-muted ab-when">{prettyDate(item.createdAt, { dateStyle: 'medium', timeStyle: 'short' })}</span>
     </button>
     {expanded && hasDetail && <div className="seo-row-body"><p className="seo-label">{item.action === 'rejected' ? 'Why it was turned away' : 'Note'}</p><ul className="ab-detail">{item.detail.split('\n').filter(Boolean).map((line, index) => <li key={index}>{line}</li>)}</ul></div>}
-    {item.slug && item.status === 'published' && item.action !== 'image' && <a className="ab-view" href={`/blog/${item.slug}`} target="_blank" rel="noreferrer">View article ↗</a>}
+    {item.slug && item.status === 'published' && item.action !== 'image' && <a className="ab-view" href={`/blog/${item.slug}`} target="_blank" rel="noreferrer">View article ↗︎</a>}
   </article>;
 }
 

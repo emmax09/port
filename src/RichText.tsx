@@ -42,7 +42,7 @@ export function RichTextField({ label, value, onChange }) {
   return <div className="builder-rich-text"><div className="builder-rich-text-toolbar" role="group" aria-label="Text formatting">
     <button type="button" aria-label="Bold" title="Bold" onClick={() => applyFormat('bold')}><strong>B</strong></button>
     <button type="button" aria-label="Italic" title="Italic" onClick={() => applyFormat('italic')}><em>I</em></button>
-    <button type="button" aria-label="Add link" title="Add link" onClick={() => applyFormat('link')}>↗</button>
+    <button type="button" aria-label="Add link" title="Add link" onClick={() => applyFormat('link')}>↗︎</button>
     <span>Markdown formatting is supported</span>
   </div><label className="builder-field"><span>{label}</span><textarea ref={inputRef} rows={7} value={value ?? ''} onChange={(event) => onChange(event.target.value)} placeholder="Write your paragraph. Select a phrase and format it with the toolbar." /></label></div>;
 }

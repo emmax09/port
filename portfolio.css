@@ -8514,7 +8514,7 @@ body:has(.admin-app .visual-editor-section) { overflow: hidden; overscroll-behav
   .portfolio-app .site-header .site-nav.is-open > a:nth-of-type(4) { transition-delay: .18s; }
   .portfolio-app .site-header .site-nav.is-open > a:nth-of-type(5) { transition-delay: .22s; }
   .portfolio-app .site-header .site-nav > a:not(.nav-cta)::after {
-    content: '↗';
+    content: '↗︎';
     margin-left: auto;
     color: var(--accent);
     font-size: 17px;

@@ -5,7 +5,7 @@
 // saved (length, structure, sources, links, duplicates, SEO score) and a daily maximum is enforced
 // here on the server, so a misbehaving client cannot flood the blog or publish thin pages.
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { all, one, run } from './db.ts';
 import { getSetting } from './content.ts';
@@ -195,6 +195,7 @@ export function reviewArticle(input: any, settings = getAutoblogSettings(), excl
   if ((body.match(/^\s*```/gm) || []).length % 2) problems.push('A code block is opened with ``` but never closed (or the other way round). Every code block needs an opening and a closing ``` line.');
   // Outside code blocks, raw HTML would be drawn as part of the page instead of shown to the reader.
   if (/<\/?(?:div|section|details|summary|h[1-6]|ul|ol|li|table|form|input|button|style|span|p)\b[^>]*>/i.test(body.replace(/```[\s\S]*?```/g, '').replace(/`[^`\n]*`/g, ''))) problems.push('The body contains raw HTML tags outside a code block. Put example markup inside a fenced code block (```html … ```) and tag names inside `backticks`.');
+  if (/[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{2B00}-\u{2BFF}\u{FE0F}]/u.test(`${title}\n${excerpt}\n${body}`)) problems.push('Remove every emoji and decorative symbol from the title, summary and body. The site does not use them.');
   if (/<script|<iframe|javascript:/i.test(body)) problems.push('Scripts and embedded frames are not allowed in the body.');
 
   const links = [...body.matchAll(/(?<!!)\[[^\]]*\]\(([^)\s]+)[^)]*\)/g)].map((match) => match[1]);
@@ -252,10 +253,13 @@ function briefing() {
     rules: {
       kinds: ARTICLE_KINDS, minimum_words: settings.minWords, minimum_words_news: Math.min(settings.minWords, Math.max(450, Math.round(settings.minWords * 0.6))), minimum_seo_score: settings.minScore,
       must: ['Research with web search before writing; never write news from memory.', 'Every factual claim about a product, release, price, date or statistic must come from a source you link.', 'At least 2 links to this site from link_targets, placed naturally in the text.', 'At least 1 outside https source (2 for news), plus the sources list.', 'At least 3 subheadings; short paragraphs; steps as numbered lists; code in fenced blocks.', 'A topic and angle not already in existing_titles.', 'Original wording: never copy sentences from a source.'],
-      never: ['Invented quotes, numbers, features or release dates.', 'Medical, legal or financial advice.', 'Affiliate links, paid placements or link schemes.', 'Clickbait titles the article does not deliver on.'],
+      never: ['Invented quotes, numbers, features or release dates.', 'Medical, legal or financial advice.', 'Affiliate links, paid placements or link schemes.', 'Clickbait titles the article does not deliver on.', 'Emoji or decorative symbols anywhere in an article.'],
     },
     writing_brief: settings.brief,
     topics: settings.topics,
+    // Articles from earlier runs whose banner never arrived (a failed image, an interrupted run).
+    needs_banner: (all(`SELECT id, title, excerpt, categories_json FROM blog_posts WHERE cover_alt = ? AND status != 'archived' ORDER BY created_at DESC LIMIT 20`, [DRAWN_ALT]) as any[])
+      .filter((row) => createdHere(row.id)).slice(0, 4).map((row) => ({ id: row.id, title: row.title, about: row.excerpt, category: parseList(row.categories_json)[0] || '' })),
     existing_categories: tally('categories_json').slice(0, 40),
     existing_tags: tally('tags_json').slice(0, 80),
     existing_titles: rows.map((row) => row.title),
@@ -289,6 +293,7 @@ function createArticle(input: any) {
   }, null);
   setKeyword(saved.id, article.focusKeyword);
   record(publish ? 'published' : 'drafted', { postId: saved.id, title: saved.title, kind: article.kind, score: review.score, words: review.words, detail: reason });
+  if (article.coverImage) tidySuppliedCover(saved.id);
   if (publish) notifySearchEngines(changedPaths('posts', null, saved));
   return { saved: true, id: saved.id, status: saved.status, url: postUrl(saved.slug), seo_score: review.score, words: review.words, notes: [reason, ...review.notes].filter(Boolean), today: autoblogToday(settings) };
 }
@@ -329,6 +334,7 @@ function updateArticle(input: any) {
   }, null);
   setKeyword(saved.id, article.focusKeyword);
   record('updated', { postId: saved.id, title: saved.title, kind: article.kind, score: review.score, words: review.words });
+  if (input?.cover_image) tidySuppliedCover(saved.id);
   if (saved.status === 'published') notifySearchEngines(changedPaths('posts', { slug: post.slug, status: post.status }, saved));
   return { saved: true, id: saved.id, status: saved.status, url: postUrl(saved.slug), seo_score: review.score, words: review.words, notes: review.notes };
 }
@@ -371,7 +377,7 @@ const IMAGE_TYPES: Record<string, [string, (bytes: Buffer) => boolean]> = {
   'image/jpeg': ['jpg', (bytes) => bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff],
   'image/webp': ['webp', (bytes) => bytes.subarray(0, 4).toString('ascii') === 'RIFF' && bytes.subarray(8, 12).toString('ascii') === 'WEBP'],
 };
-function uploadImage(input: any) {
+async function uploadImage(input: any) {
   const settings = getAutoblogSettings();
   const off = quotaBlock(settings); if (off) throw fail(off, 403);
   const type = IMAGE_TYPES[String(input?.mime_type || '')];
@@ -379,14 +385,22 @@ function uploadImage(input: any) {
   const raw = String(input?.data_base64 || '').replace(/^data:[^,]+,/, '').replace(/\s+/g, '');
   if (!raw || !/^[A-Za-z0-9+/]+=*$/.test(raw)) throw fail('data_base64 must be the image file encoded as base64.');
   const bytes = Buffer.from(raw, 'base64');
-  if (bytes.length < 200 || bytes.length > 4 * 1024 * 1024) throw fail('The image must be between 200 bytes and 4 MB.');
+  if (bytes.length < 200 || bytes.length > 6 * 1024 * 1024) throw fail('The image must be between 200 bytes and 6 MB.');
   if (!type[1](bytes)) throw fail('The file content does not match its mime_type.');
-  const directory = resolve(process.env.UPLOAD_DIR || 'uploads');
-  mkdirSync(directory, { recursive: true });
-  const filename = `${randomUUID()}.${type[0]}`;
-  writeFileSync(resolve(directory, filename), bytes, { flag: 'wx', mode: 0o644 });
-  record('image', { title: filename, detail: `${Math.round(bytes.length / 1024)} KB image uploaded` });
-  return { url: `/uploads/${filename}`, use_as: 'Pass this url as cover_image (with cover_alt), or place it in the body as ![description](url).' };
+  // Sent for a particular article: finish it as that article's banner straight away.
+  if (input?.article_id) {
+    const post = ownedPost(input.article_id);
+    if (post.status === 'archived') throw fail('That article has been archived by the owner and cannot be changed.', 403);
+    const made = await attachCover(post, bytes, String(input?.inscription || ''), String(input?.alt || ''));
+    return { attached: true, id: post.id, ...made };
+  }
+  // Otherwise keep a light copy (large originals slow the page down).
+  let stored = bytes; let extension = type[0];
+  try { stored = await sharp(bytes).rotate().resize({ width: 1600, withoutEnlargement: true }).webp({ quality: 84 }).toBuffer(); extension = 'webp'; } catch { /* keep the original if it cannot be re-encoded */ }
+  const filename = `${randomUUID()}.${extension}`;
+  writeFileSync(resolve(uploadsDirectory(), filename), stored, { flag: 'wx', mode: 0o644 });
+  record('image', { title: filename, detail: `${Math.round(stored.length / 1024)} KB image uploaded` });
+  return { url: `/uploads/${filename}`, use_as: 'Place it in the body as ![description](url). For an article banner, call upload_image again with article_id instead.' };
 }
 
 /* ------------------------------------------------------------------ the MCP surface */
@@ -408,13 +422,13 @@ const articleFields = {
   slug: { ...text, description: 'Optional address. Made from the title when left out.' },
 };
 const TOOLS = [
-  { name: 'get_briefing', description: 'Call this first, every session. Returns the site, the writing brief and rules, the topics to cover, how many articles are still needed today and the daily maximum, existing titles (to avoid repeats), existing categories and tags, and the pages you may link to.', inputSchema: { type: 'object', properties: {} }, run: briefing },
+  { name: 'get_briefing', description: 'Call this first, every session. Returns the site, the writing brief and rules, the topics to cover, how many articles are still needed today and the daily maximum, existing titles (to avoid repeats), existing categories and tags, the pages you may link to, and any earlier articles that still need a banner.', inputSchema: { type: 'object', properties: {} }, run: briefing },
   { name: 'create_article', description: 'Check and save one finished article. It is published immediately when it passes every check (or saved as a draft if the site is set to drafts or today’s maximum is reached). If it fails, nothing is saved and the problems are listed: fix them all and call again. Set dry_run to true to check without saving.', inputSchema: { type: 'object', properties: { ...articleFields, dry_run: { type: 'boolean', description: 'Only check; do not save.' }, save_as_draft: { type: 'boolean', description: 'Save as a draft even when publishing is allowed.' } }, required: ['kind', 'title', 'excerpt', 'body_markdown', 'focus_keyword', 'seo_description', 'categories', 'tags'] }, run: createArticle },
   { name: 'update_article', description: 'Correct or improve an article that was created through this connection. Send only the fields that change. The result is checked like a new article.', inputSchema: { type: 'object', properties: { id: { ...text, description: 'The article id.' }, ...articleFields }, required: ['id'] }, run: updateArticle },
   { name: 'publish_article', description: 'Publish a draft that was created through this connection, if the site allows publishing and today’s maximum has not been reached.', inputSchema: { type: 'object', properties: { id: text }, required: ['id'] }, run: publishArticle },
   { name: 'list_articles', description: 'List articles on the blog, newest first. Use it to find related articles to link to, or to check what exists on a subject.', inputSchema: { type: 'object', properties: { status: { type: 'string', enum: ['draft', 'published', 'archived'] }, search: { ...text, description: 'Words to look for in titles and summaries.' }, limit: { type: 'integer', minimum: 1, maximum: 100 } } }, run: listArticles },
   { name: 'get_article', description: 'Read one article in full, by id or by the last part of its address.', inputSchema: { type: 'object', properties: { id: text }, required: ['id'] }, run: getArticle },
-  { name: 'upload_image', description: 'Upload a cover or in-article image that you created or have the right to use (PNG, JPEG or WebP, up to 4 MB). Returns the path to use.', inputSchema: { type: 'object', properties: { data_base64: { ...text, description: 'The image file as base64.' }, mime_type: { type: 'string', enum: Object.keys(IMAGE_TYPES) } }, required: ['data_base64', 'mime_type'] }, run: uploadImage },
+  { name: 'upload_image', description: 'Upload an image that you created or have the right to use (PNG, JPEG or WebP, up to 6 MB). With article_id it becomes that article’s banner: the site resizes it, adds the inscription and makes the sharing banner. Without article_id it returns a path for use inside an article body.', inputSchema: { type: 'object', properties: { data_base64: { ...text, description: 'The image file as base64.' }, mime_type: { type: 'string', enum: Object.keys(IMAGE_TYPES) }, article_id: { ...text, description: 'The article this is the banner for.' }, inscription: { ...text, description: 'Banner only: 2 to 4 plain words naming the topic.' }, alt: { ...text, description: 'Banner only: one plain sentence describing the image.' } }, required: ['data_base64', 'mime_type'] }, run: uploadImage },
 ];
 const INSTRUCTIONS = 'This server publishes articles to a real, public website. Call get_briefing first and follow its rules. Research every article with web search and link your sources; never invent facts. Write one article at a time and save it with create_article. Stop when today.remaining is 0. You cannot delete articles or change ones you did not create.';
 const PROTOCOLS = ['2025-06-18', '2025-03-26', '2024-11-05'];
@@ -426,7 +440,7 @@ function tooMany(key: string) {
   return recent.length > 240;
 }
 
-function answer(message: any): any {
+async function answer(message: any): Promise<any> {
   const id = message?.id;
   const reply = (result: unknown) => ({ jsonrpc: '2.0', id, result });
   const error = (code: number, text: string) => ({ jsonrpc: '2.0', id: id ?? null, error: { code, message: text } });
@@ -448,7 +462,7 @@ function answer(message: any): any {
       if (!tool) return error(-32602, `Unknown tool: ${String(message.params?.name || '')}`);
       touch();
       try {
-        const result: any = tool.run(message.params?.arguments || {});
+        const result: any = await (tool.run as (input: any) => any)(message.params?.arguments || {});
         return reply({ content: [{ type: 'text', text: JSON.stringify(result, null, 1) }], isError: result?.saved === false && !('would_pass' in result) });
       } catch (problem: any) {
         if (!problem?.status) console.error('Auto-blog tool failed:', problem);
@@ -460,7 +474,7 @@ function answer(message: any): any {
 }
 
 /** Express handler for POST /mcp. */
-export function handleMcp(req: any, res: any) {
+export async function handleMcp(req: any, res: any) {
   res.setHeader('Cache-Control', 'no-store');
   const token = String(req.headers.authorization || '').match(/^Bearer\s+(\S+)$/i)?.[1] || '';
   if (!tokenMatches(token)) {
@@ -470,9 +484,55 @@ export function handleMcp(req: any, res: any) {
   if (tooMany(sha(token).slice(0, 16))) return res.status(429).json({ jsonrpc: '2.0', id: null, error: { code: -32002, message: 'Too many requests. Wait a few minutes.' } });
   const body = req.body;
   if (!body || typeof body !== 'object') return res.status(400).json({ jsonrpc: '2.0', id: null, error: { code: -32700, message: 'Send a JSON-RPC message.' } });
-  const replies = (Array.isArray(body) ? body.slice(0, 20) : [body]).map(answer).filter(Boolean);
+  const replies = (await Promise.all((Array.isArray(body) ? body.slice(0, 20) : [body]).map(answer))).filter(Boolean);
   if (!replies.length) return res.status(202).end();
   return res.json(Array.isArray(body) ? replies : replies[0]);
+}
+
+const uploadsDirectory = () => { const directory = resolve(process.env.UPLOAD_DIR || 'uploads'); mkdirSync(directory, { recursive: true }); return directory; };
+
+/**
+ * Finishes artwork for an article and attaches it: the cover for the site (resized), the few
+ * words shown over it, and the sharing banner (the artwork behind the title in the site's own type).
+ */
+async function attachCover(post: any, bytes: Buffer, label: string, alt: string) {
+  if (bytes.length < 2000) throw fail('Send the image file itself (PNG, JPEG or WebP).');
+  if (!Object.values(IMAGE_TYPES).some(([, matches]) => matches(bytes))) throw fail('The file is not a PNG, JPEG or WebP image.');
+  const details = await sharp(bytes).metadata();
+  if ((details.width || 0) < 900 || (details.height || 0) < 500) throw fail('The image is too small for a banner. Use at least 1200 × 630 pixels.');
+  if ((details.width || 0) / (details.height || 1) < 1.2) throw fail('The image must be landscape (wider than it is tall), ideally 16:9.');
+  const host = (() => { try { return new URL(siteBaseUrl()).host; } catch { return ''; } })();
+  const kind = (one("SELECT kind FROM autoblog_log WHERE post_id = ? AND kind != '' ORDER BY created_at DESC LIMIT 1", [post.id]) as any)?.kind || '';
+  const { cover, social } = await composeCovers(bytes, { title: post.title, label: clean(label, 40), kind, category: parseList(post.categories_json)[0] || '', brand: String((getSetting('profile', {}) as any).brandName || 'codecSTUDIO'), domain: /localhost|127\.0\.0\.1/.test(host) ? '' : host });
+  const directory = uploadsDirectory();
+  const coverPath = `/uploads/${randomUUID()}.webp`; const socialPath = `/uploads/${randomUUID()}.jpg`;
+  writeFileSync(resolve(directory, coverPath.slice(9)), cover, { flag: 'wx', mode: 0o644 });
+  writeFileSync(resolve(directory, socialPath.slice(9)), social, { flag: 'wx', mode: 0o644 });
+  const coverAlt = clean(alt, 300) || `Illustration for the article “${post.title}”`.slice(0, 300);
+  const coverLabel = clean(label, 40).replace(/[<>|]/g, '');
+  run("UPDATE blog_posts SET cover_image = ?, cover_alt = ?, social_image = ?, cover_label = CASE WHEN ? != '' THEN ? ELSE cover_label END, updated_at = ? WHERE id = ?", [coverPath, coverAlt, socialPath, coverLabel, coverLabel, new Date().toISOString(), post.id]);
+  record('image', { postId: post.id, title: post.title, detail: `Banner attached (${Math.round(cover.length / 1024)} KB).` });
+  if (post.status === 'published') notifySearchEngines([`/blog/${post.slug}`]);
+  return { cover_image: coverPath, social_image: socialPath };
+}
+
+/**
+ * When the AI writer sets a cover itself (an uploaded file) instead of sending artwork to be
+ * finished, the file is finished here afterwards: resized, and given its sharing banner.
+ */
+function tidySuppliedCover(postId: string) {
+  setImmediate(async () => {
+    try {
+      const post: any = one('SELECT * FROM blog_posts WHERE id = ?', [postId]);
+      if (!post?.cover_image || post.cover_alt === DRAWN_ALT || !/^\/uploads\/[\w.-]+$/.test(post.cover_image)) return;
+      const file = resolve(uploadsDirectory(), post.cover_image.slice(9));
+      if (!existsSync(file)) return;
+      const bytes = readFileSync(file);
+      // Already finished by this site: a light WebP with a sharing banner beside it.
+      if (post.social_image && /\.webp$/.test(post.cover_image) && bytes.length < 400 * 1024) return;
+      await attachCover(post, bytes, '', post.cover_alt);
+    } catch (problem) { console.error('A supplied cover could not be finished:', problem); }
+  });
 }
 
 /**
@@ -490,24 +550,8 @@ export async function handleCoverUpload(req: any, res: any) {
     const post = ownedPost(req.params.id);
     if (post.status === 'archived') throw fail('That article has been archived by the owner and cannot be changed.', 403);
     const bytes: Buffer = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
-    if (bytes.length < 2000) throw fail('Send the image file as the request body (PNG, JPEG or WebP).');
-    if (!Object.values(IMAGE_TYPES).some(([, matches]) => matches(bytes))) throw fail('The file is not a PNG, JPEG or WebP image.');
-    const details = await sharp(bytes).metadata();
-    if ((details.width || 0) < 900 || (details.height || 0) < 500) throw fail('The image is too small for a banner. Use at least 1200 × 630 pixels.');
-    if ((details.width || 0) / (details.height || 1) < 1.2) throw fail('The image must be landscape (wider than it is tall), ideally 16:9.');
-    const host = (() => { try { return new URL(siteBaseUrl()).host; } catch { return ''; } })();
-    const kind = (one("SELECT kind FROM autoblog_log WHERE post_id = ? AND kind != '' ORDER BY created_at DESC LIMIT 1", [post.id]) as any)?.kind || '';
-    const { cover, social } = await composeCovers(bytes, { title: post.title, label: clean(req.query?.label, 40), kind, category: parseList(post.categories_json)[0] || '', brand: String((getSetting('profile', {}) as any).brandName || 'codecSTUDIO'), domain: /localhost|127\.0\.0\.1/.test(host) ? '' : host });
-    const directory = resolve(process.env.UPLOAD_DIR || 'uploads');
-    mkdirSync(directory, { recursive: true });
-    const coverPath = `/uploads/${randomUUID()}.webp`; const socialPath = `/uploads/${randomUUID()}.jpg`;
-    writeFileSync(resolve(directory, coverPath.slice(9)), cover, { flag: 'wx', mode: 0o644 });
-    writeFileSync(resolve(directory, socialPath.slice(9)), social, { flag: 'wx', mode: 0o644 });
-    const alt = clean(req.query?.alt, 300) || `Illustration for the article “${post.title}”`.slice(0, 300);
-    run('UPDATE blog_posts SET cover_image = ?, cover_alt = ?, social_image = ?, updated_at = ? WHERE id = ?', [coverPath, alt, socialPath, new Date().toISOString(), post.id]);
-    record('image', { postId: post.id, title: post.title, detail: `Banner attached (${Math.round(cover.length / 1024)} KB).` });
-    if (post.status === 'published') notifySearchEngines([`/blog/${post.slug}`]);
-    return res.status(201).json({ ok: true, id: post.id, cover_image: coverPath, social_image: socialPath });
+    const made = await attachCover(post, bytes, String(req.query?.label || ''), String(req.query?.alt || ''));
+    return res.status(201).json({ ok: true, id: post.id, ...made });
   } catch (problem: any) {
     if (!problem?.status) console.error('A banner could not be attached:', problem);
     return res.status(problem?.status || 400).json({ error: problem?.status ? problem.message : 'That image could not be read. Send a PNG, JPEG or WebP file.' });

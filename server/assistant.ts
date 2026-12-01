@@ -484,11 +484,11 @@ function answerCore(message, contact = {} as any, kb = getKnowledgeBase()) {
     const hour = new Date().getHours();
     const opener = /good (morning|afternoon|evening)/i.test(text) ? `Good ${text.match(/good (morning|afternoon|evening)/i)[1].toLowerCase()}` : 'Hi';
     void hour;
-    return { answer: `${opener}${name ? ` ${name}` : ''}! 👋 Great to have you here.\n\nI can walk you through ${owner}’s work, help you figure out what your website or app needs, or explain how pricing and timelines work.\n\nWhat are you hoping to build?`, handoff: false };
+    return { answer: `${opener}${name ? ` ${name}` : ''}! Great to have you here.\n\nI can walk you through ${owner}’s work, help you figure out what your website or app needs, or explain how pricing and timelines work.\n\nWhat are you hoping to build?`, handoff: false };
   }
   if (/^(?:thanks?|thank you|thx|cheers|great|awesome|perfect|ok(?:ay)?|cool|nice)\b[!.\s]*(?:so much|a lot)?[!.\s]*$/i.test(text)) return { answer: 'You’re very welcome! Is there anything else you’d like to know, or shall I help you start a project enquiry?', handoff: false };
   if (/^(?:bye|goodbye|see you|later)\b/i.test(text)) return { answer: `Thanks for stopping by${name ? `, ${name}` : ''}. Whenever you’re ready, the contact page is the quickest way to start.`, handoff: false, link: '/contact', linkLabel: 'Start a project' };
-  if (/\bhow are you\b/i.test(text)) return { answer: `I’m doing great, thanks for asking${name ? `, ${name}` : ''}! 😊 How can I help with your website or project today?`, handoff: false };
+  if (/\bhow are you\b/i.test(text)) return { answer: `I’m doing great, thanks for asking${name ? `, ${name}` : ''}! How can I help with your website or project today?`, handoff: false };
   if (/\b(?:are you (?:a )?(?:bot|robot|ai|human|real)|who (?:are|am) (?:you|i talking to)|what are you)\b/i.test(text)) return { answer: `I’m the site assistant for ${kb.brand}. I answer from everything published here. If you’d like to talk to ${owner} directly, just ask and I’ll bring him in.`, handoff: false };
 
   // Honest about promises.

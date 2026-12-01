@@ -42,11 +42,26 @@ This is an unattended run: do not ask questions, and do not edit any files on th
       - Never: glossy 3D, neon glow, lens flare, plastic smooth skin, distorted hands, text,
         letters, numbers, logos or watermarks anywhere (screens stay blank or abstract). Never
         depict a real, identifiable person or a real company's branding, even for news about them.
-      Landscape, 16:9. Look at the result: if a face or hand looks wrong, or any lettering appears,
-      generate it once more. Note the absolute path of the saved image file, and choose a short
-      inscription for it: 2 to 4 plain words that name the topic (for example "HTML accordion").
-5. Finish with a short list: each title, its address, and whether it was published, drafted or
+      Before generating, decide in one sentence what a reader should understand about THIS article
+      from the banner alone, and build the scene from that: the person's job, what they are doing,
+      the setting and the graphic shapes must all come from the article's subject. A banner that
+      could sit on any tech article is wrong.
+      Landscape, 16:9. Then look at the result and check it honestly:
+      - Does it clearly belong to this article and no other?
+      - Does the photograph look like a real photograph (believable face, eyes, teeth, hands and
+        fingers, natural skin, nothing melted, duplicated or floating)?
+      - Is it free of any lettering, numbers or logos?
+      If any answer is no, generate it again with the problem named in the instruction (up to two
+      more attempts). If it is still not right, do not list a banner for that article: the site
+      keeps its plain artwork and the next run will try again.
+      Note the absolute path of the saved image file, and choose a short inscription for it: 2 to 4
+      plain words that name the topic (for example "HTML accordion"). Do NOT send the image with
+      upload_image and do not set cover_image yourself: just list it in step 7 and the run
+      attaches it, with the inscription and a sharing banner added by the site.
+5. If the briefing listed any articles under `needs_banner` and you still have time, make a banner
+   for each of them too, by the same rules in step 4d, using the article's title and summary.
+6. Finish with a short list: each title, its address, and whether it was published, drafted or
    abandoned.
-6. Then, as the very last lines of your reply, print one line for each article that has a banner,
+7. Then, as the very last lines of your reply, print one line for each article that has a banner,
    exactly in this form (no bullets, no backticks, no extra spaces):
    COVER|<article id>|<absolute path of the image file>|<inscription>|<one plain sentence describing the image>

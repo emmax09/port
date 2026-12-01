@@ -6,6 +6,8 @@
 # AUTOBLOG_MCP_TOKEN=<your access key> in the project's .env file.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+# A scheduler (cron) starts with a short search path, so add the usual places Codex and Node are installed.
+export PATH="$PATH:/usr/local/bin:/opt/homebrew/bin:$HOME/.local/bin:$HOME/.npm-global/bin:$HOME/bin"
 
 if [ -f .env ]; then
   token_line="$(grep -E '^AUTOBLOG_MCP_TOKEN=' .env | tail -n 1 || true)"
@@ -46,7 +48,7 @@ $AUTOBLOG_EXTRA}" 2>&1 | tee "$transcript"
 # Codex cannot send files itself, so the banners it made are attached here. Each is listed by Codex
 # on a line of the form COVER|<article id>|<image file>|<inscription>|<description>.
 urlencode() { python3 -c 'import sys, urllib.parse; print(urllib.parse.quote(sys.argv[1]))' "$1"; }
-grep -E '^COVER\|' "$transcript" | sort -u | while IFS='|' read -r _ article_id image_path image_label image_alt; do
+{ grep -E '^COVER\|' "$transcript" || true; } | sort -u | while IFS='|' read -r _ article_id image_path image_label image_alt; do
   article_id="$(printf '%s' "$article_id" | tr -d '[:space:]')"
   image_path="$(printf '%s' "$image_path" | sed 's/^ *//; s/ *$//')"
   if [ -z "$article_id" ] || [ ! -f "$image_path" ]; then echo "Banner skipped (file not found): $image_path"; continue; fi

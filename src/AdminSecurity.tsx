@@ -304,7 +304,7 @@ function LoginActivity() {
         <span className={`sec-dot is-${tone}`}><SecIcon name={deviceKind(item.userAgent)} /></span>
         <span className="sec-list-main"><strong>{label}</strong><small>{deviceLabel(item.userAgent)} · {ipLabel(item.ip)}{item.outcome === 'unknown_email' && item.email ? ` · tried ${item.email}` : ''}</small></span>
         <time dateTime={item.createdAt} title={fullTime(item.createdAt)}>{timeAgo(item.createdAt)}</time>
-      </li>; })}</ul> : <p className="admin-muted sec-empty">{filter === 'bad' ? 'No failed sign-in attempts. 👍' : 'No sign-ins recorded yet.'}</p>}
+      </li>; })}</ul> : <p className="admin-muted sec-empty">{filter === 'bad' ? 'No failed sign-in attempts.' : 'No sign-ins recorded yet.'}</p>}
   </div>;
 }
 
