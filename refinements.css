@@ -1,0 +1,1434 @@
+/*
+ * Refinements layer — loaded last (see src/main.tsx).
+ * Fixes theme bugs that affect every screen size, then tidies the phone layout.
+ * Rules are prefixed with #root so they win over the older layers in portfolio.css
+ * without needing !important.
+ */
+
+/* ---------------------------------------------------------------------------
+   1. All screen sizes
+   --------------------------------------------------------------------------- */
+
+/* Light theme: the full-width band behind "Selected work" and "Writing" stayed
+   near-black, hiding the dark headings on top of it. */
+#root .portfolio-app[data-theme="light"] main:not(.public-page) > .work-section::before,
+#root .portfolio-app[data-theme="light"] main:not(.public-page) > .writing-section::before,
+#root .portfolio-app[data-theme="light"] main:not(.public-page) > .approach-section::before,
+#root .portfolio-app[data-theme="light"] main:not(.public-page) > .testimonials-section::before {
+  background: var(--surface-inset);
+}
+#root .portfolio-app[data-theme="light"] .writing-section .text-link { color: var(--text-primary); }
+#root .portfolio-app[data-theme="light"] .writing-section .text-link:hover { color: var(--accent); }
+
+/* Light theme: form labels were using the dark theme's pale text colour. */
+#root .portfolio-app[data-theme="light"] .inquiry-form .field-label { color: var(--text-secondary); }
+
+/* Light theme: the pricing card label had the same pale-text problem. */
+#root .portfolio-app[data-theme="light"] .pricing-card-top,
+#root .portfolio-app[data-theme="light"] .pricing-card-top > span:not(.pricing-card-mark) { color: var(--text-secondary); }
+
+/* The hero heading is split into a greeting and a name so phones can stack
+   them; on larger screens both read as one normal heading line. */
+#root .portfolio-app .hero h1 > .hero-hello,
+#root .portfolio-app .hero h1 > .hero-name {
+  display: inline;
+  font-family: inherit;
+  font-size: 1em;
+  vertical-align: baseline;
+}
+
+/* Home page article cards: the cover was wider than its card and the text sat
+   flush against the card edge. */
+#root .portfolio-app .writing-section .post-card {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 0 0 22px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  background: var(--surface);
+}
+#root .portfolio-app .writing-section .post-cover {
+  width: 100%;
+  max-width: 100%;
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  border-radius: 0;
+}
+#root .portfolio-app .writing-section .post-cover img { width: 100%; height: 100%; object-fit: cover; }
+#root .portfolio-app .writing-section .post-card > :not(.post-cover) { margin-inline: 20px; }
+#root .portfolio-app .writing-section .post-card-meta { margin-top: 18px; }
+
+/* ---------------------------------------------------------------------------
+   2. Header on tablets and phones
+   --------------------------------------------------------------------------- */
+@media (max-width: 1040px) {
+  /* Once scrolled, the bar was see-through enough for page text to show behind
+     the logo, and the menu button sat in an opaque square. */
+  #root .portfolio-app .site-header.is-stuck {
+    border-bottom: 1px solid var(--border);
+    background: color-mix(in srgb, var(--paper) 86%, transparent);
+    -webkit-backdrop-filter: saturate(1.4) blur(14px);
+    backdrop-filter: saturate(1.4) blur(14px);
+  }
+  /* Standard three-line menu icon; the word "Menu" stays for screen readers
+     through the button's aria-label. */
+  #root .portfolio-app .nav-shell > .menu-toggle {
+    position: relative;
+    flex: 0 0 44px;
+    width: 44px;
+    min-width: 0;
+    height: 44px;
+    min-height: 0;
+    padding: 0;
+    border-color: transparent;
+    border-radius: 999px;
+    background: transparent;
+  }
+  #root .portfolio-app .nav-shell > .menu-toggle > span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  #root .portfolio-app .nav-shell > .menu-toggle i {
+    position: absolute;
+    top: 50%;
+    right: auto;
+    left: 50%;
+    width: 20px;
+    height: 2px;
+    margin: -1px 0 0 -10px;
+    border-radius: 2px;
+    background: currentColor;
+    transition: transform .2s ease, opacity .15s ease;
+  }
+  #root .portfolio-app .nav-shell > .menu-toggle i:nth-of-type(1) { transform: translateY(-6px); }
+  #root .portfolio-app .nav-shell > .menu-toggle i:nth-of-type(2) { transform: none; }
+  #root .portfolio-app .nav-shell > .menu-toggle i:nth-of-type(3) { transform: translateY(6px); }
+  #root .portfolio-app .nav-shell > .menu-toggle[aria-expanded="true"] i:nth-of-type(1) { transform: rotate(45deg); }
+  #root .portfolio-app .nav-shell > .menu-toggle[aria-expanded="true"] i:nth-of-type(2) { opacity: 0; }
+  #root .portfolio-app .nav-shell > .menu-toggle[aria-expanded="true"] i:nth-of-type(3) { transform: rotate(-45deg); }
+}
+
+/* ---------------------------------------------------------------------------
+   3. Phones
+   --------------------------------------------------------------------------- */
+@media (max-width: 760px) {
+  #root .portfolio-app { --gutter: 20px; }
+
+  /* One gutter everywhere. Sections used a 16px margin plus 16px padding (32px)
+     while the contact and footer cards used 16–20px, so edges never lined up. */
+  #root .portfolio-app .section-wrap {
+    width: auto;
+    max-width: none;
+    margin-inline: 0;
+    padding-inline: var(--gutter);
+  }
+  #root .portfolio-app .section-wrap.contact-wrap,
+  #root .portfolio-app .section-wrap.faq-closing,
+  #root .portfolio-app .section-wrap.footer-inner {
+    margin-inline: var(--gutter);
+  }
+
+  /* Vertical rhythm: trim the tall empty gaps between sections. */
+  #root .portfolio-app main:not(.public-page) > section:not(.hero):not(.contact-section) { padding-block: 56px; }
+  #root .portfolio-app main:not(.public-page) > .hero { padding-bottom: 24px; }
+  #root .portfolio-app main:not(.public-page) > .contact-section { padding-block: 0 56px; }
+  #root .portfolio-app .faq-closing { margin-top: 24px; }
+
+  /* Hero: no portrait on phones. Left-aligned and type-led instead: a small
+     greeting, the name as the headline, the role as a tag, then the actions. */
+  #root .portfolio-app .hero .hero-visual { display: none; }
+  #root .portfolio-app .hero {
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+    padding-bottom: 0;
+  }
+  #root .portfolio-app .hero::before {
+    content: '';
+    display: block;
+    position: absolute;
+    z-index: -1;
+    inset: 0;
+    width: auto;
+    height: auto;
+    border: 0;
+    border-radius: 0;
+    opacity: 1;
+    transform: none;
+    filter: none;
+    background:
+      radial-gradient(120% 70% at 100% 0%, color-mix(in srgb, var(--accent) 16%, transparent), transparent 62%);
+    -webkit-mask-image: linear-gradient(to bottom, #000 35%, transparent 96%);
+    mask-image: linear-gradient(to bottom, #000 35%, transparent 96%);
+    pointer-events: none;
+  }
+  #root .portfolio-app .hero .hero-inner { display: block; padding-top: 116px; padding-bottom: 36px; }
+  #root .portfolio-app .hero .hero-copy { max-width: none; text-align: left; }
+  #root .portfolio-app .hero h1 {
+    display: block;
+    margin: 0;
+    font-size: clamp(50px, 14.6vw, 66px);
+    line-height: .96;
+    letter-spacing: -.045em;
+    text-align: left;
+    white-space: normal;
+  }
+  #root .portfolio-app .hero h1 > .hero-hello {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 12px;
+    color: var(--text-secondary);
+    font-size: 19px;
+    font-weight: 500;
+    line-height: 1;
+    letter-spacing: 0;
+  }
+  #root .portfolio-app .hero .hero-hello .hero-wave { width: 26px; height: 26px; margin: 0; }
+  #root .portfolio-app .hero h1 > .hero-name { display: block; }
+  #root .portfolio-app .hero .hero-role {
+    display: inline-flex;
+    align-items: center;
+    gap: 9px;
+    width: auto;
+    min-width: 0;
+    min-height: 0;
+    margin: 20px 0 0;
+    padding: 8px 15px 8px 12px;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    background: var(--surface);
+    box-shadow: none;
+    color: var(--text-primary);
+    font-size: 15px;
+    font-weight: 600;
+    line-height: 1.2;
+    letter-spacing: 0;
+  }
+  #root .portfolio-app .hero .hero-role::before {
+    content: '';
+    flex: none;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--accent);
+    box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 18%, transparent);
+  }
+  #root .portfolio-app .hero .hero-role span { font: inherit; color: inherit; }
+  #root .portfolio-app .hero .hero-summary {
+    max-width: 34em;
+    margin: 20px 0 0;
+    font-size: 16px;
+    line-height: 1.6;
+    text-align: left;
+    text-wrap: pretty;
+  }
+  #root .portfolio-app .hero .hero-cta-row {
+    display: flex;
+    flex-direction: row;
+    flex-wrap: nowrap;
+    align-items: stretch;
+    justify-content: flex-start;
+    gap: 10px;
+    width: 100%;
+    margin: 28px 0 0;
+  }
+  #root .portfolio-app .hero .hero-cta-row > * {
+    flex: 1 1 0;
+    width: auto;
+    min-width: 0;
+    max-width: none;
+    height: 52px;
+    min-height: 52px;
+    margin: 0;
+    border-radius: 12px;
+    font-size: 15px;
+    white-space: nowrap;
+  }
+  #root .portfolio-app .hero .hero-cta-row > .shared-action-button { flex: 1.15 1 0; padding-right: 64px; }
+  #root .portfolio-app .hero .hero-cta-secondary { justify-content: center; gap: 6px; padding-inline: 14px; font-size: 14.5px; }
+  #root .portfolio-app .hero .hero-socials {
+    display: flex;
+    justify-content: flex-start;
+    gap: 10px;
+    width: 100%;
+    max-width: none;
+    margin: 24px 0 0;
+    padding-top: 0;
+    border-top: 0;
+  }
+
+  /* Headings: slightly smaller and balanced so lines never touch the edge. */
+  #root .portfolio-app .section-heading-centered h2,
+  #root .portfolio-app .faq-heading h2 {
+    font-size: clamp(27px, 7.8vw, 32px);
+    line-height: 1.1;
+    white-space: normal;
+    text-wrap: balance;
+  }
+  #root .portfolio-app .section-heading-centered .section-intro,
+  #root .portfolio-app .section-heading-centered p:not(.eyebrow),
+  #root .portfolio-app .faq-heading > p:not(.eyebrow) { text-wrap: pretty; }
+  #root .portfolio-app .about-copy h2 { font-size: clamp(30px, 8.6vw, 36px); line-height: 1.06; text-wrap: balance; }
+  #root .portfolio-app .about-copy h2 .about-heading-nowrap { white-space: normal; }
+
+  /* About: both labels are the same small pill; the role list reads as a sentence. */
+  #root .portfolio-app .about-index > .eyebrow { display: inline-flex; align-self: flex-start; width: auto; }
+  #root .portfolio-app .about-copy { margin-top: 36px; }
+  #root .portfolio-app .about-owner {
+    font-size: 11px;
+    line-height: 1.7;
+    letter-spacing: .02em;
+    text-wrap: balance;
+  }
+
+  /* Horizontal card rows run to the screen edge and snap, instead of being cut
+     off part-way by an invisible box. */
+  #root .portfolio-app .work-section:not(.projects-work-section) > .project-grid,
+  #root .portfolio-app .writing-section .post-grid,
+  #root .portfolio-app .journal-carousel .journal-post-grid {
+    gap: 14px;
+    margin-inline: calc(var(--gutter) * -1);
+    padding: 4px var(--gutter) 20px;
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    scroll-padding-inline: var(--gutter);
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+  #root .portfolio-app .work-section:not(.projects-work-section) > .project-grid::-webkit-scrollbar,
+  #root .portfolio-app .writing-section .post-grid::-webkit-scrollbar,
+  #root .portfolio-app .journal-carousel .journal-post-grid::-webkit-scrollbar { display: none; }
+  #root .portfolio-app .work-section:not(.projects-work-section) > .project-card,
+  #root .portfolio-app .writing-section .post-card,
+  #root .portfolio-app .journal-carousel .journal-carousel-slide {
+    flex: 0 0 86%;
+    scroll-snap-align: start;
+  }
+
+  /* The projects page lists every project, so stack them rather than scroll sideways. */
+  #root .portfolio-app .projects-work-section > .project-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 18px;
+    margin-inline: 0;
+    padding: 0;
+    overflow: visible;
+  }
+  #root .portfolio-app .projects-work-section .project-card { width: auto; min-width: 0; max-width: none; }
+
+  /* Project cards: tags on the left, arrow pinned top-right, no overlap. */
+  #root .portfolio-app .project-meta-row { align-items: flex-start; gap: 10px; margin-bottom: 14px; }
+  #root .portfolio-app .project-tags { flex: 1 1 auto; min-width: 0; gap: 6px; padding-top: 0; }
+  #root .portfolio-app .project-tags span { padding: 4px 10px; font-size: 11px; white-space: nowrap; }
+  #root .portfolio-app .project-cover-arrow {
+    flex: 0 0 36px;
+    width: 36px;
+    height: 36px;
+    border: 1px solid var(--border);
+    background: var(--surface-inset);
+    font-size: 16px;
+  }
+  #root .portfolio-app .project-cover-arrow svg { width: 16px; height: 16px; }
+  #root .portfolio-app .project-info h3 { text-wrap: balance; }
+
+  /* Contact card. */
+  #root .portfolio-app .section-wrap.contact-wrap { padding: 24px var(--gutter); }
+  #root .portfolio-app .contact-form-heading h2 { font-size: 28px; line-height: 1.1; text-wrap: balance; }
+  #root .portfolio-app .inquiry-form .field-label { font-size: 13px; }
+  /* 16px stops iOS Safari zooming the page when a field is focused. */
+  #root .portfolio-app .inquiry-form input,
+  #root .portfolio-app .inquiry-form select,
+  #root .portfolio-app .inquiry-form textarea { font-size: 16px; }
+
+  /* Floating buttons: a compact chat button in the corner with back-to-top
+     stacked above it, so they stop covering a third of the screen. */
+  #root .portfolio-app .chat-widget {
+    right: 16px;
+    bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+  }
+  #root .portfolio-app .chat-launcher {
+    width: 54px;
+    min-width: 54px;
+    height: 54px;
+    min-height: 54px;
+    justify-content: center;
+    gap: 0;
+    padding: 0;
+    border-radius: 50%;
+  }
+  #root .portfolio-app .chat-launcher-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  #root .portfolio-app .scroll-top-button {
+    right: 21px;
+    bottom: calc(82px + env(safe-area-inset-bottom, 0px));
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+  }
+
+  /* Footer: leave room so the floating buttons never sit on the last links. */
+  #root .portfolio-app .site-footer { padding-bottom: calc(92px + env(safe-area-inset-bottom, 0px)); }
+}
+
+/* Page canvas follows the site theme, so pulling past the top or bottom edge
+   (rubber-band scroll) shows the page colour instead of a pale strip. */
+html:has(.portfolio-app[data-theme="light"]),
+html:has(.portfolio-app[data-theme="light"]) body { background: #f7f5f2; }
+html:has(.portfolio-app[data-theme="dark"]),
+html:has(.portfolio-app[data-theme="dark"]) body { background: #120f12; }
+
+/* ---------------------------------------------------------------------------
+   Phones: one consistent section header. Everything starts on the left edge
+   like the hero and About block, instead of alternating centred and left.
+   --------------------------------------------------------------------------- */
+@media (max-width: 760px) {
+  #root .portfolio-app main .section-heading-centered,
+  #root .portfolio-app main .faq-heading,
+  #root .portfolio-app main .resume-heading {
+    justify-items: start;
+    text-align: left;
+  }
+  #root .portfolio-app main .section-heading-centered h2,
+  #root .portfolio-app main .faq-heading h2,
+  #root .portfolio-app main .resume-heading h2,
+  #root .portfolio-app main .section-heading-centered .section-intro,
+  #root .portfolio-app main .faq-heading > p,
+  #root .portfolio-app main .resume-heading > p {
+    margin-inline: 0;
+    text-align: left;
+  }
+  #root .portfolio-app main .resume-heading h2 {
+    font-size: clamp(27px, 7.8vw, 32px);
+    line-height: 1.1;
+  }
+  #root .portfolio-app main .section-heading-centered .section-intro,
+  #root .portfolio-app main .faq-heading > p:not(.eyebrow),
+  #root .portfolio-app main .resume-heading > p:not(.eyebrow) {
+    max-width: 34em;
+    margin-top: 12px;
+    font-size: 15px;
+    line-height: 1.6;
+  }
+  #root .portfolio-app main .eyebrow {
+    display: inline-flex;
+    width: auto;
+    margin-inline: 0;
+    font-size: 11px;
+    letter-spacing: .08em;
+    text-transform: uppercase;
+  }
+  #root .portfolio-app main .writing-section .section-heading .text-link {
+    display: inline-flex;
+    margin-top: 14px;
+  }
+  #root .portfolio-app main .all-work-cta { justify-content: flex-start; text-align: left; }
+
+  /* Contact card header: label and note stack instead of clipping. */
+  #root .portfolio-app .contact-top {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+  }
+  #root .portfolio-app .contact-top .contact-note { white-space: normal; }
+
+  /* One floating button is enough on a phone; the chat launcher stays. */
+  #root .portfolio-app .scroll-top-button { display: none; }
+
+  #root .portfolio-app main .resume-heading { display: block; }
+  #root .portfolio-app main .resume-heading > * { margin-inline: 0; text-align: left; }
+}
+
+/* Plain copy of the page that the server sends for readers without JavaScript. */
+.static-page {
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 32px 20px 64px;
+  color: #241d19;
+  font: 17px/1.65 'Barlow', system-ui, sans-serif;
+}
+.static-page header { margin-bottom: 32px; }
+.static-page nav { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 10px; }
+.static-page a { color: #b3312b; }
+.static-page h1 { font-size: 34px; line-height: 1.15; }
+.static-page h2 { margin-top: 40px; font-size: 24px; line-height: 1.2; }
+.static-page h3 { margin-top: 24px; font-size: 18px; }
+.static-page li { margin-bottom: 8px; }
+.static-page img { max-width: 100%; height: auto; }
+
+/* ---------------------------------------------------------------------------
+   Header theme button: no border ring or filled background, so it takes the
+   header's own color in both themes. Hover still tints the icon.
+   --------------------------------------------------------------------------- */
+#root .portfolio-app .site-header .theme-toggle,
+#root .portfolio-app[data-theme="light"] .site-header .theme-toggle {
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+}
+#root .portfolio-app .site-header .theme-toggle:hover,
+#root .portfolio-app[data-theme="light"] .site-header .theme-toggle:hover {
+  border-color: transparent;
+  background: transparent;
+}
+
+/* Header "Let's Talk" button: the diagonal slash is see-through so it takes
+   the header's background color instead of a painted black stripe. */
+#root .portfolio-app .site-header .shared-action-button--header::before,
+#root .portfolio-app[data-theme="light"] .site-header .shared-action-button--header::before {
+  background-color: transparent !important;
+  background-image: url('/assets/antux/button-brand-red-cut.svg') !important;
+}
+
+/* ===========================================================================
+   Design polish pass
+   =========================================================================== */
+
+/* Left-aligned body copy. Justified text left uneven gaps between words. */
+#root .portfolio-app .hero-summary,
+#root .portfolio-app .about-copy > p,
+#root .portfolio-app .faq-answer p {
+  text-align: left;
+  text-justify: auto;
+  hyphens: manual;
+  text-wrap: pretty;
+}
+
+/* Hero role: the same rounded tag with a red dot on every screen size
+   (desktop had a square outlined box, phones a pill). */
+@media (min-width: 761px) {
+  #root .portfolio-app .hero .hero-role {
+    display: inline-flex;
+    align-items: center;
+    gap: 12px;
+    min-height: 0;
+    padding: 10px 22px 10px 16px;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    background: var(--surface);
+    color: var(--text-primary);
+    font-size: clamp(20px, 1.9vw, 26px);
+    line-height: 1.2;
+  }
+  #root .portfolio-app .hero .hero-role::before {
+    content: '';
+    flex: none;
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: var(--accent);
+    box-shadow: 0 0 0 5px color-mix(in srgb, var(--accent) 18%, transparent);
+  }
+}
+
+/* Logo: pull the C mark against the word so it reads "codec", and give the
+   footer logo the same letterforms as the header. */
+#root .portfolio-app .brand-name > .brand-initial { margin-right: -3px; }
+#root .portfolio-app .site-footer .brand-word,
+#root .portfolio-app .site-footer .brand-word > span {
+  letter-spacing: -.05em;
+}
+#root .portfolio-app .site-footer .brand-word > span { font-size: inherit; }
+
+/* Back-to-top button: brand red on the dark surface, not olive brown. */
+#root .portfolio-app .scroll-top-button {
+  border-color: var(--border);
+  background: var(--surface-raised, var(--surface));
+  color: var(--accent);
+}
+#root .portfolio-app .scroll-top-button:hover {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 14%, var(--surface));
+}
+
+/* Leave room under the footer so the floating chat button never covers the
+   Privacy and Terms links. */
+#root .portfolio-app .site-footer { padding-bottom: 104px; }
+@media (max-width: 620px) {
+  #root .portfolio-app .site-footer { padding-bottom: 84px; }
+}
+
+/* Tighter rhythm between homepage sections (was 112px + 120px of empty space). */
+@media (min-width: 761px) {
+  #root .portfolio-app main:not(.public-page) > section:not(.hero):not(.contact-section) { padding-block: 88px; }
+}
+
+/* The rule above the Writing section was near-white; use the normal border. */
+#root .portfolio-app .writing-section { border-top-color: var(--border); }
+
+/* Selected work: two projects fill the row instead of leaving a blank third column. */
+@media (min-width: 900px) {
+  #root .portfolio-app .work-section:not(.projects-work-section) > .project-grid:has(> :nth-child(2):last-child) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* Résumé: tools strip. */
+#root .portfolio-app .resume-tools {
+  margin-top: clamp(28px, 3.4vw, 48px);
+  padding-top: clamp(24px, 3vw, 36px);
+  border-top: 1px solid var(--border);
+}
+#root .portfolio-app .resume-tools h3 { margin: 0 0 16px; color: var(--text-primary); font-size: 20px; }
+#root .portfolio-app .resume-tools ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+#root .portfolio-app .resume-tools li {
+  padding: 9px 16px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text-primary);
+  font-size: 14px;
+  font-weight: 500;
+}
+
+/* ===========================================================================
+   Admin polish
+   =========================================================================== */
+
+/* Sidebar: scroll inside itself when the nav is taller than the window, so the
+   account block and Sign out are never cut off. */
+body .admin-app .admin-sidebar {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+
+/* Overview banner: the subtitle was grey on red and unreadable. */
+body .admin-app .admin-overview-page .admin-section-heading p:not(.admin-kicker) {
+  color: rgba(255, 255, 255, .86);
+}
+
+/* Site settings: keep Save in reach on a 3,000px form. */
+body .admin-app .settings-submit {
+  position: sticky;
+  bottom: 16px;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: fit-content;
+  padding: 10px;
+  border: 1px solid var(--admin-line, #e6e1dd);
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--admin-surface, #fff) 92%, transparent);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  box-shadow: 0 10px 30px rgba(30, 22, 20, .12);
+}
+
+/* Content editors: on/off switches sit together on their own row instead of
+   being scattered between text fields. */
+body .admin-app .admin-editor .admin-fields > .admin-toggle {
+  grid-column: 1 / -1;
+  align-self: start;
+  margin: 0;
+}
+
+/* Résumé: Download CV button under the section intro. */
+#root .portfolio-app .resume-heading .resume-download { margin-top: 22px; }
+@media (min-width: 761px) {
+  #root .portfolio-app .resume-heading { display: flex; flex-direction: column; align-items: center; }
+}
+
+/* Content lists (services, testimonials, FAQs): wide enough that the Status
+   column isn't clipped. */
+@media (min-width: 1200px) {
+  body .admin-app .manager-layout { grid-template-columns: minmax(360px, .62fr) minmax(0, 1fr); }
+}
+body .admin-app .manager-data-table .admin-table-status { white-space: nowrap; }
+body .admin-app .admin-data-table.manager-data-table { min-width: 0; }
+body .admin-app .manager-data-table .table-action-cell { width: 52px; padding-right: 12px; }
+
+/* Testimonials: centered heading like the other sections, quote cards with a
+   large quote mark and an initial avatar. */
+#root .portfolio-app .testimonials-section .testimonial-heading { display: flex; flex-direction: column; align-items: center; text-align: center; }
+#root .portfolio-app .testimonials-section .testimonial-heading h2 { margin-inline: auto; }
+#root .portfolio-app .testimonial-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
+  gap: 20px;
+}
+#root .portfolio-app .testimonial-grid:has(> :only-child) { max-width: 720px; margin-inline: auto; }
+#root .portfolio-app .testimonial-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  margin: 0;
+  padding: 30px 30px 26px;
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  background: linear-gradient(160deg, color-mix(in srgb, var(--accent) 7%, var(--surface)), var(--surface) 55%);
+}
+#root .portfolio-app .testimonial-mark {
+  color: var(--accent);
+  font: 700 64px/0.6 Georgia, serif;
+  height: 28px;
+}
+#root .portfolio-app .testimonial-card blockquote {
+  flex: 1;
+  margin: 0;
+  color: var(--text-primary);
+  font-size: 18px;
+  line-height: 1.6;
+}
+#root .portfolio-app .testimonial-card figcaption { display: flex; align-items: center; gap: 12px; padding-top: 18px; border-top: 1px solid var(--border); }
+#root .portfolio-app .testimonial-avatar {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--accent) 16%, var(--surface));
+  color: var(--accent);
+  font-weight: 700;
+}
+#root .portfolio-app .testimonial-person { display: flex; flex-direction: column; gap: 3px; }
+#root .portfolio-app .testimonial-person strong { color: var(--text-primary); font-size: 15px; }
+#root .portfolio-app .testimonial-person span { color: var(--text-secondary); font-size: 13px; }
+#root .portfolio-app .testimonials-section .testimonial-heading {
+  grid-template-columns: none;
+  width: 100%;
+  max-width: none;
+  margin-bottom: 40px;
+}
+#root .portfolio-app .testimonials-section .testimonial-heading > * { margin-inline: auto; text-align: center; }
+#root .portfolio-app .testimonial-avatar { font-size: 16px; }
+
+/* Admin: keep the account row visible on ~900px-tall laptop screens. */
+@media (min-width: 1000px) and (max-height: 960px) {
+  body .admin-app .admin-sidebar nav button { min-height: 40px; }
+  body .admin-app .admin-sidebar nav { gap: 10px; }
+}
+/* Admin: inactive preview-size buttons had a stray dark outline. */
+body .admin-app .builder-viewport-switch button { border: 1px solid transparent; box-shadow: none; }
+body .admin-app .builder-viewport-switch button.active { border-color: #e9dfda; box-shadow: 0 2px 6px rgba(40,30,26,.08); }
+/* Admin (phones): hide the empty "select an item" panel until something is opened. */
+@media (max-width: 760px) {
+  body .admin-app .live-chat-empty,
+  body .admin-app .admin-empty-panel:not(:has(.admin-notice, [role="status"])) { display: none; }
+}
+
+/* Hero: Download CV button (shown when a CV is uploaded in Site settings). */
+#root .portfolio-app .hero .hero-cta-cv { display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
+#root .portfolio-app .hero .hero-cta-cv svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; transition: transform .2s ease; }
+#root .portfolio-app .hero .hero-cta-cv:hover svg { transform: translateY(2px); }
+@media (max-width: 760px) {
+  #root .portfolio-app .hero .hero-cta-row:has(.hero-cta-cv) { flex-wrap: wrap; }
+  #root .portfolio-app .hero .hero-cta-row > .hero-cta-cv { flex: 1 0 100%; }
+}
+
+/* Hero heading on tablets and desktops: "Hey 👋" on its own line, name below. */
+@media (min-width: 761px) {
+  #root .portfolio-app .hero h1 > .hero-hello,
+  #root .portfolio-app .hero h1 > .hero-name { display: block; }
+  #root .portfolio-app .hero h1 > .hero-hello { display: flex; align-items: center; gap: .18em; margin-bottom: .04em; }
+  #root .portfolio-app .hero h1 { line-height: 1.02; }
+}
+/* Tablets use a centred hero, so centre both heading lines too. */
+@media (min-width: 761px) and (max-width: 1040px) {
+  #root .portfolio-app .hero h1 { text-align: center; }
+  #root .portfolio-app .hero h1 > .hero-hello { justify-content: center; }
+}
+
+/* Hero secondary buttons (View My Work, Download CV): roomier and more refined. */
+#root .portfolio-app .hero .hero-cta-row { gap: 12px; }
+#root .portfolio-app .hero .hero-cta-secondary {
+  min-height: 50px;
+  gap: 10px;
+  padding: 0 24px;
+  border: 1px solid rgba(255, 255, 255, .16);
+  border-radius: 6px;
+  background: rgba(255, 255, 255, .045);
+  color: #f4f1ee;
+  font-size: 14.5px;
+  font-weight: 600;
+  letter-spacing: .01em;
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+}
+#root .portfolio-app .hero .hero-cta-secondary > span,
+#root .portfolio-app .hero .hero-cta-secondary > svg { transition: transform .2s ease; }
+#root .portfolio-app .hero .hero-cta-secondary:hover,
+#root .portfolio-app .hero .hero-cta-secondary:focus-visible {
+  border-color: rgba(214, 66, 59, .75);
+  background: rgba(214, 66, 59, .12);
+  color: #fff;
+  box-shadow: 0 10px 24px -12px rgba(214, 66, 59, .6);
+}
+#root .portfolio-app .hero .hero-cta-secondary:not(.hero-cta-cv):hover > span { transform: translate(2px, -2px); }
+#root .portfolio-app[data-theme="light"] .hero .hero-cta-secondary { border-color: #ded5cf; background: #fff; color: #2f2725; box-shadow: 0 1px 2px rgba(40, 30, 26, .05); }
+#root .portfolio-app[data-theme="light"] .hero .hero-cta-secondary:hover,
+#root .portfolio-app[data-theme="light"] .hero .hero-cta-secondary:focus-visible { border-color: #d6423b; background: #fdf0ef; color: #a82620; }
+@media (max-width: 760px) {
+  #root .portfolio-app .hero .hero-cta-secondary { padding: 0 16px; }
+}
+/* A little breathing room between "Hey 👋" and the name. */
+@media (min-width: 761px) {
+  #root .portfolio-app .hero h1 > .hero-hello { margin-bottom: .16em; }
+}
+@media (max-width: 760px) {
+  #root .portfolio-app .hero h1 > .hero-hello { margin-bottom: 16px; }
+}
+/* Phones: "Hey 👋" matches the name (same size, weight and colour) like desktop,
+   instead of a small grey label that looked detached. */
+@media (max-width: 760px) {
+  #root .portfolio-app .hero h1 > .hero-hello {
+    display: flex;
+    align-items: center;
+    gap: .16em;
+    margin-bottom: .06em;
+    color: inherit;
+    font-size: 1em;
+    font-weight: inherit;
+    line-height: 1.02;
+    letter-spacing: inherit;
+  }
+  #root .portfolio-app .hero .hero-hello .hero-wave { width: .9em; height: .9em; margin: 0; }
+  #root .portfolio-app .hero h1 { line-height: 1.02; }
+}
+/* Phones: smaller hero heading. */
+@media (max-width: 760px) {
+  #root .portfolio-app .hero h1 { font-size: clamp(32px, 9.6vw, 40px); letter-spacing: -.04em; }
+}
+/* Phones: hero heading a touch larger. */
+@media (max-width: 760px) {
+  #root .portfolio-app .hero h1 { font-size: clamp(35px, 10.6vw, 44px); }
+}
+/* Hero buttons: secondary corners match the red button at every size, and a
+   crisper border in light mode. */
+#root .portfolio-app .hero .hero-cta-secondary { border-radius: 5px; }
+@media (max-width: 760px) {
+  #root .portfolio-app .hero .hero-cta-row > .hero-cta-secondary { border-radius: 12px; }
+}
+#root .portfolio-app[data-theme="light"] .hero .hero-cta-secondary {
+  border: 1.5px solid #d8ccc5;
+  background: #fff;
+  box-shadow: 0 1px 2px rgba(40, 30, 26, .06), 0 6px 16px -10px rgba(40, 30, 26, .18);
+}
+/* Light mode: flat white hero buttons, no shadow. */
+#root .portfolio-app[data-theme="light"] .hero .hero-cta-secondary,
+#root .portfolio-app[data-theme="light"] .hero .hero-cta-secondary:hover,
+#root .portfolio-app[data-theme="light"] .hero .hero-cta-secondary:focus-visible { box-shadow: none; }
+
+/* About description: justified. Hyphenation keeps word gaps even on narrow screens. */
+#root .portfolio-app .about-copy > p {
+  text-align: justify;
+  text-justify: inter-word;
+  hyphens: auto;
+  -webkit-hyphens: auto;
+}
+
+/* Hero intro: justified, with hyphenation to keep word gaps even. */
+#root .portfolio-app .hero .hero-summary {
+  text-align: justify;
+  text-justify: inter-word;
+  hyphens: auto;
+  -webkit-hyphens: auto;
+}
+
+/* Chat intro form: one clean focus state (no second outline ring around the field). */
+#root .portfolio-app .chat-contact-form input:focus,
+#root .portfolio-app .chat-contact-form input:focus-visible {
+  outline: none;
+  border-color: #d6423b;
+  box-shadow: 0 0 0 3px rgba(214, 66, 59, .18);
+}
+#root .portfolio-app .chat-contact-heading .chat-contact-mark { display: none; }
+
+/* Project cards: three per row on desktop (homepage and Projects page), two on tablets, one on phones. */
+@media (min-width: 1100px) {
+  #root .portfolio-app .project-grid,
+  #root .portfolio-app .projects-work-section > .project-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (min-width: 761px) and (max-width: 1099px) {
+  #root .portfolio-app .projects-work-section > .project-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+/* ===========================================================================
+   Project (case study) page
+   =========================================================================== */
+#root .portfolio-app .cs-page { padding-top: clamp(120px, 11vw, 150px); padding-bottom: 80px; }
+#root .portfolio-app .cs-page .back-link { display: inline-flex; align-items: center; gap: 8px; margin-bottom: 28px; color: var(--text-secondary); font-size: 14px; font-weight: 600; text-decoration: none; }
+#root .portfolio-app .cs-page .back-link:hover { color: var(--accent); }
+
+/* Hero */
+#root .portfolio-app .cs-hero-grid { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(280px, 1fr); align-items: end; gap: clamp(28px, 5vw, 72px); }
+#root .portfolio-app .cs-kicker { display: inline-flex; margin: 0 0 18px; padding: 7px 14px; border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent); border-radius: 999px; color: var(--accent); font-size: 12.5px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; }
+#root .portfolio-app .cs-hero h1 { margin: 0; color: var(--text-primary); font-size: clamp(40px, 5.4vw, 72px); line-height: 1.02; letter-spacing: -.045em; text-wrap: balance; }
+#root .portfolio-app .cs-summary { max-width: 60ch; margin: 22px 0 0; color: var(--text-secondary); font-size: clamp(16px, 1.3vw, 18.5px); line-height: 1.65; }
+#root .portfolio-app .cs-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 30px; }
+#root .portfolio-app .cs-btn { min-height: 52px; display: inline-flex; align-items: center; justify-content: center; gap: 10px; padding: 0 24px; border: 1px solid transparent; border-radius: 8px; font-size: 15px; font-weight: 700; text-decoration: none; transition: transform .2s ease, background-color .2s ease, border-color .2s ease, color .2s ease; }
+#root .portfolio-app .cs-btn svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; transition: transform .2s ease; }
+#root .portfolio-app .cs-btn:hover { transform: translateY(-2px); }
+#root .portfolio-app .cs-btn:hover svg { transform: translate(2px, -2px); }
+#root .portfolio-app .cs-btn-primary { background: var(--accent); color: #fff; box-shadow: 0 14px 30px -16px color-mix(in srgb, var(--accent) 80%, transparent); }
+#root .portfolio-app .cs-btn-primary:hover { background: color-mix(in srgb, var(--accent) 88%, #000); color: #fff; }
+#root .portfolio-app .cs-btn-ghost { border-color: var(--border); background: transparent; color: var(--text-primary); }
+#root .portfolio-app .cs-btn-ghost:hover { border-color: var(--accent); color: var(--accent); }
+
+#root .portfolio-app .cs-facts { display: grid; gap: 0; margin: 0; padding: 8px 24px; border: 1px solid var(--border); border-radius: 18px; background: var(--surface-raised); }
+#root .portfolio-app .cs-facts > div { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 14px; padding: 16px 0; border-bottom: 1px solid var(--border); }
+#root .portfolio-app .cs-facts > div:last-child { border-bottom: 0; }
+#root .portfolio-app .cs-facts dt { color: var(--text-muted); font-size: 12px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; padding-top: 2px; }
+#root .portfolio-app .cs-facts dd { margin: 0; color: var(--text-primary); font-size: 15px; font-weight: 600; line-height: 1.45; }
+#root .portfolio-app .cs-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+#root .portfolio-app .cs-chips span { padding: 4px 10px; border: 1px solid var(--border); border-radius: 999px; color: var(--text-secondary); font-size: 12.5px; font-weight: 600; }
+
+/* Cover in a browser frame */
+#root .portfolio-app .cs-cover { position: relative; display: block; width: 100%; margin: clamp(40px, 5vw, 64px) 0 0; padding: 0; overflow: hidden; border: 1px solid var(--border); border-radius: 20px; background: var(--surface-raised); cursor: zoom-in; box-shadow: 0 40px 80px -48px rgba(0, 0, 0, .65); }
+#root .portfolio-app .cs-browser-bar { display: flex; align-items: center; gap: 7px; height: 42px; padding: 0 16px; border-bottom: 1px solid var(--border); background: var(--surface-raised); }
+#root .portfolio-app .cs-browser-bar i { width: 11px; height: 11px; border-radius: 50%; background: #ff5f57; }
+#root .portfolio-app .cs-browser-bar i:nth-child(2) { background: #febc2e; }
+#root .portfolio-app .cs-browser-bar i:nth-child(3) { background: #28c840; }
+#root .portfolio-app .cs-browser-bar span { margin-left: 12px; padding: 4px 14px; border-radius: 999px; background: var(--surface); color: var(--text-muted); font-size: 12.5px; font-weight: 600; }
+#root .portfolio-app .cs-cover img { display: block; width: 100%; height: auto; aspect-ratio: 16 / 10; object-fit: cover; object-position: top center; transition: transform .6s ease; }
+#root .portfolio-app .cs-cover:hover img { transform: scale(1.015); }
+#root .portfolio-app .cs-zoom-hint { position: absolute; right: 16px; bottom: 16px; padding: 8px 14px; border-radius: 999px; background: rgba(0, 0, 0, .7); color: #fff; font-size: 12.5px; font-weight: 600; opacity: 0; transition: opacity .2s ease; }
+#root .portfolio-app .cs-cover:hover .cs-zoom-hint, #root .portfolio-app .cs-cover:focus-visible .cs-zoom-hint { opacity: 1; }
+
+/* Case study body */
+#root .portfolio-app .cs-body { display: grid; gap: 0; max-width: 980px; margin: clamp(56px, 7vw, 96px) auto 0; }
+#root .portfolio-app .cs-section { display: grid; grid-template-columns: 72px minmax(0, 1fr); gap: 20px; padding: 34px 0; border-top: 1px solid var(--border); }
+#root .portfolio-app .cs-section:last-child { border-bottom: 1px solid var(--border); }
+#root .portfolio-app .cs-num { color: var(--accent); font-size: 15px; font-weight: 700; letter-spacing: .08em; padding-top: 6px; }
+#root .portfolio-app .cs-section h2 { margin: 0 0 12px; color: var(--text-primary); font-size: clamp(24px, 2.4vw, 32px); line-height: 1.15; letter-spacing: -.03em; }
+#root .portfolio-app .cs-section p { max-width: 68ch; margin: 0; color: var(--text-secondary); font-size: 17px; line-height: 1.75; }
+#root .portfolio-app .cs-checklist { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 28px; margin: 6px 0 0; padding: 0; list-style: none; }
+#root .portfolio-app .cs-checklist li { position: relative; padding-left: 30px; color: var(--text-secondary); font-size: 16px; line-height: 1.55; }
+#root .portfolio-app .cs-checklist li::before { content: ''; position: absolute; left: 0; top: 3px; width: 19px; height: 19px; border-radius: 50%; background: color-mix(in srgb, var(--accent) 16%, transparent) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23d6423b' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 12.5 4 4 8-9'/%3E%3C/svg%3E") center / 12px no-repeat; }
+
+/* Gallery */
+#root .portfolio-app .cs-gallery-wrap { margin-top: clamp(64px, 8vw, 110px); }
+#root .portfolio-app .cs-gallery-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 10px; margin-bottom: 24px; }
+#root .portfolio-app .cs-gallery-head h2 { margin: 0; color: var(--text-primary); font-size: clamp(26px, 2.8vw, 38px); letter-spacing: -.035em; }
+#root .portfolio-app .cs-gallery-head p { margin: 0; color: var(--text-muted); font-size: 14px; }
+#root .portfolio-app .cs-gallery { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 20px; }
+#root .portfolio-app .cs-shot { flex: 1 1 520px; display: block; padding: 0; overflow: hidden; border: 1px solid var(--border); border-radius: 18px; background: var(--surface-raised); cursor: zoom-in; transition: transform .25s ease, border-color .25s ease, box-shadow .25s ease; }
+#root .portfolio-app .cs-shot.is-portrait { flex: 0 1 300px; border-radius: 30px; padding: 10px; }
+#root .portfolio-app .cs-shot.is-portrait img { border-radius: 22px; }
+#root .portfolio-app .cs-shot img { display: block; width: 100%; height: auto; }
+#root .portfolio-app .cs-shot:hover { transform: translateY(-4px); border-color: var(--accent); box-shadow: 0 30px 60px -40px rgba(0, 0, 0, .7); }
+
+/* Closing CTA */
+#root .portfolio-app .cs-cta { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 24px; margin-top: clamp(64px, 8vw, 110px); padding: clamp(28px, 4vw, 48px); border: 1px solid var(--border); border-radius: 24px; background: radial-gradient(80% 140% at 100% 0%, color-mix(in srgb, var(--accent) 16%, transparent), transparent 60%), var(--surface-raised); }
+#root .portfolio-app .cs-cta h2 { margin: 0; color: var(--text-primary); font-size: clamp(26px, 3vw, 40px); letter-spacing: -.035em; }
+#root .portfolio-app .cs-cta p { margin: 10px 0 0; color: var(--text-secondary); font-size: 16px; }
+#root .portfolio-app .cs-cta .cs-actions { margin-top: 0; }
+
+/* Full-size image viewer */
+.cs-viewer { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; padding: 64px 72px; background: rgba(8, 7, 9, .92); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); animation: cs-fade .2s ease; }
+.cs-viewer img { max-width: 100%; max-height: 100%; border-radius: 12px; box-shadow: 0 40px 100px rgba(0, 0, 0, .6); cursor: default; }
+.cs-viewer button { position: absolute; display: grid; place-items: center; border: 1px solid rgba(255, 255, 255, .2); border-radius: 50%; background: rgba(255, 255, 255, .08); color: #fff; cursor: pointer; transition: background .15s ease; }
+.cs-viewer button:hover { background: rgba(255, 255, 255, .18); }
+.cs-viewer-close { top: 18px; right: 18px; width: 46px; height: 46px; font-size: 28px; line-height: 1; }
+.cs-viewer-nav { top: 50%; width: 52px; height: 52px; font-size: 32px; line-height: 1; transform: translateY(-50%); }
+.cs-viewer-nav.is-prev { left: 14px; }
+.cs-viewer-nav.is-next { right: 14px; }
+.cs-viewer-count { position: absolute; bottom: 20px; left: 50%; padding: 6px 14px; border-radius: 999px; background: rgba(255, 255, 255, .1); color: #fff; font-size: 13px; font-weight: 600; transform: translateX(-50%); }
+@keyframes cs-fade { from { opacity: 0; } to { opacity: 1; } }
+
+@media (max-width: 900px) {
+  #root .portfolio-app .cs-hero-grid { grid-template-columns: minmax(0, 1fr); align-items: start; }
+  #root .portfolio-app .cs-checklist { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 760px) {
+  #root .portfolio-app .cs-page { padding-top: 110px; }
+  #root .portfolio-app .cs-section { grid-template-columns: minmax(0, 1fr); gap: 8px; padding: 26px 0; }
+  #root .portfolio-app .cs-section p { font-size: 16px; }
+  #root .portfolio-app .cs-actions .cs-btn { flex: 1 1 100%; }
+  #root .portfolio-app .cs-facts { padding: 4px 18px; }
+  #root .portfolio-app .cs-facts > div { grid-template-columns: 84px minmax(0, 1fr); }
+  #root .portfolio-app .cs-browser-bar { height: 34px; }
+  #root .portfolio-app .cs-browser-bar span { font-size: 11px; }
+  #root .portfolio-app .cs-shot, #root .portfolio-app .cs-shot.is-portrait { flex: 1 1 100%; }
+  .cs-viewer { padding: 60px 12px; }
+  .cs-viewer-nav { top: auto; bottom: 14px; transform: none; }
+  .cs-viewer-count { bottom: 26px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  #root .portfolio-app :is(.cs-btn, .cs-cover img, .cs-shot) { transition: none; }
+  .cs-viewer { animation: none; }
+}
+/* Viewer: always fit the image on screen; larger controls. */
+html body .cs-viewer img { width: auto; height: auto; max-width: calc(100vw - 160px); max-height: calc(100vh - 140px); object-fit: contain; }
+html body .cs-viewer .cs-viewer-close { width: 48px; height: 48px; padding: 0; font-size: 30px; font-weight: 300; }
+html body .cs-viewer .cs-viewer-nav { width: 56px; height: 56px; padding: 0; font-size: 36px; font-weight: 300; }
+html body .cs-viewer .cs-viewer-count { bottom: 18px; }
+@media (max-width: 760px) {
+  html body .cs-viewer img { max-width: calc(100vw - 24px); max-height: calc(100vh - 150px); }
+}
+#root .portfolio-app .cs-section p + p { margin-top: 16px; }
+
+/* Projects page pagination */
+#root .portfolio-app .projects-pagination { display: flex; align-items: center; justify-content: center; gap: 10px; margin-top: clamp(40px, 5vw, 64px); }
+#root .portfolio-app .projects-pagination ol { display: flex; align-items: center; gap: 6px; margin: 0; padding: 0; list-style: none; }
+#root .portfolio-app .projects-pagination button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: 44px; height: 44px; padding: 0 14px; border: 1px solid var(--border, var(--line)); border-radius: 12px; background: var(--surface-raised, transparent); color: var(--text-primary, var(--ink)); font: 600 15px/1 var(--sans); cursor: pointer; transition: border-color .2s, background-color .2s, color .2s; }
+#root .portfolio-app .projects-pagination button:hover:not(:disabled):not(.is-current) { border-color: var(--accent); color: var(--accent); }
+#root .portfolio-app .projects-pagination button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+#root .portfolio-app .projects-pagination button.is-current { border-color: var(--accent); background: var(--accent); color: #fff; cursor: default; }
+#root .portfolio-app .projects-pagination button:disabled { opacity: .4; cursor: not-allowed; }
+#root .portfolio-app .projects-pagination svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+#root .portfolio-app .projects-pagination .pagination-gap { min-width: 24px; color: var(--text-secondary, var(--muted)); text-align: center; }
+@media (max-width: 560px) {
+  #root .portfolio-app .projects-pagination { gap: 6px; }
+  #root .portfolio-app .projects-pagination .pagination-step { padding: 0 12px; }
+  #root .portfolio-app .projects-pagination .pagination-step span { display: none; }
+  #root .portfolio-app .projects-pagination button { min-width: 40px; height: 40px; }
+}
+
+/* Project cards: every card in a grid has the same height, with the content stacked
+   neatly from the top: tags on one line, then client, title and a three-line summary. */
+#root .portfolio-app .project-grid { align-items: stretch; grid-auto-rows: 1fr; }
+#root .portfolio-app .project-grid > .project-card { display: flex; flex-direction: column; align-self: stretch; height: auto; }
+#root .portfolio-app .project-grid > .project-card > .project-cover { flex: 0 0 auto; }
+#root .portfolio-app .project-grid > .project-card > .project-info { display: flex; flex: 1 1 auto; flex-direction: column; justify-content: flex-start; gap: 0; }
+#root .portfolio-app .project-grid > .project-card .project-meta-row { align-items: center; margin-bottom: 18px; }
+#root .portfolio-app .project-grid > .project-card .project-tags { flex-wrap: nowrap; overflow: hidden; gap: 6px; padding-top: 0; -webkit-mask-image: linear-gradient(90deg, #000 88%, transparent); mask-image: linear-gradient(90deg, #000 88%, transparent); }
+#root .portfolio-app .project-grid > .project-card .project-tags span { flex: 0 0 auto; padding: 4px 10px; font-size: 11px; line-height: 1.5; white-space: nowrap; }
+#root .portfolio-app .project-grid > .project-card .project-cover-arrow { flex: 0 0 auto; }
+#root .portfolio-app .project-grid > .project-card .project-type { margin: 0 0 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#root .portfolio-app .project-grid > .project-card .project-info h3 { margin: 0; font-size: clamp(22px, 1.9vw, 27px); line-height: 1.2; display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+#root .portfolio-app .project-grid > .project-card .project-info > p:last-child { margin: 10px 0 0; display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
+
+/* Card arrow: one consistent red circle with a centred icon on every screen size,
+   always inside the card (the tags shrink instead of pushing it out). */
+#root .portfolio-app .project-grid > .project-card .project-meta-row { gap: 12px; width: 100%; min-width: 0; max-width: 100%; box-sizing: border-box; }
+#root .portfolio-app .project-grid > .project-card .project-tags { flex: 1 1 0; min-width: 0; }
+#root .portfolio-app .project-grid > .project-card .project-cover-arrow {
+  flex: 0 0 44px; width: 44px; height: 44px; margin: 0;
+  display: grid; place-items: center; position: static;
+  border: 0; border-radius: 50%;
+  background: var(--accent, #d6423b); color: #fff; font-size: 0;
+  box-shadow: 0 6px 16px rgba(214, 66, 59, .28);
+  transition: transform .25s ease, box-shadow .25s ease, background-color .25s ease;
+}
+#root .portfolio-app .project-grid > .project-card .project-cover-arrow svg {
+  width: 21px; height: 21px; fill: none; stroke: #fff; stroke-width: 2.1; stroke-linecap: round; stroke-linejoin: round;
+  transition: transform .25s ease;
+}
+#root .portfolio-app .project-grid > .project-card:hover .project-cover-arrow,
+#root .portfolio-app .project-grid > .project-card .project-cover-arrow:focus-visible {
+  transform: none; background: #c5342d; box-shadow: 0 10px 22px rgba(214, 66, 59, .38);
+}
+#root .portfolio-app .project-grid > .project-card:hover .project-cover-arrow svg { transform: translate(2px, -2px); }
+#root .portfolio-app .project-grid > .project-card .project-cover-arrow:focus-visible { outline: 2px solid var(--accent, #d6423b); outline-offset: 3px; }
+@media (max-width: 760px) {
+  #root .portfolio-app .project-grid > .project-card .project-cover-arrow { flex-basis: 40px; width: 40px; height: 40px; }
+  #root .portfolio-app .project-grid > .project-card .project-cover-arrow svg { width: 19px; height: 19px; }
+}
+
+/* Chat answers can contain short lists; keep their line breaks. */
+#root .portfolio-app .chat-message p { white-space: pre-line; }
+
+/* =====================================================================
+   Scroll animations: content rises and settles into place as you scroll.
+   Only active when JavaScript has started it (html.motion-ready) and the
+   visitor has not asked for reduced motion.
+   ===================================================================== */
+html.motion-ready #root .portfolio-app [data-reveal] {
+  opacity: 0;
+  transform: var(--reveal-from, translate3d(0, 34px, 0));
+  transition:
+    opacity .9s cubic-bezier(.16, 1, .3, 1) var(--reveal-delay, 0ms),
+    transform 1.05s cubic-bezier(.16, 1, .3, 1) var(--reveal-delay, 0ms),
+    filter .9s cubic-bezier(.16, 1, .3, 1) var(--reveal-delay, 0ms) !important;
+  will-change: opacity, transform;
+}
+html.motion-ready #root .portfolio-app [data-reveal="up"] { --reveal-from: translate3d(0, 30px, 0); }
+html.motion-ready #root .portfolio-app [data-reveal="rise"] { --reveal-from: translate3d(0, 56px, 0) scale(.96); filter: blur(4px); }
+html.motion-ready #root .portfolio-app [data-reveal="zoom"] { --reveal-from: translate3d(0, 24px, 0) scale(.92); filter: blur(6px); }
+html.motion-ready #root .portfolio-app [data-reveal="right"] { --reveal-from: translate3d(48px, 0, 0); }
+html.motion-ready #root .portfolio-app [data-reveal][data-revealed] { opacity: 1; transform: none; filter: none; }
+
+/* Images inside rising cards settle with a slow zoom for a bit of depth. */
+html.motion-ready #root .portfolio-app :is(.project-card, .post-card, .journal-post-card)[data-reveal] img { transform: scale(1.08); transition: transform 1.4s cubic-bezier(.16, 1, .3, 1) var(--reveal-delay, 0ms); }
+html.motion-ready #root .portfolio-app :is(.project-card, .post-card, .journal-post-card)[data-reveal][data-revealed] img { transform: none; }
+
+/* Reading progress along the top edge. */
+#root .portfolio-app .scroll-progress {
+  position: fixed; top: 0; left: 0; right: 0; z-index: 1000; height: 3px;
+  background: linear-gradient(90deg, var(--accent), #ff8a5c);
+  transform: scaleX(var(--scroll-progress, 0)); transform-origin: 0 50%;
+  pointer-events: none; transition: transform .1s linear;
+}
+@media (prefers-reduced-motion: reduce) {
+  #root .portfolio-app .scroll-progress { transition: none; }
+}
+
+/* Form checks and press feedback on the public site */
+#root .portfolio-app .inquiry-form { position: relative; }
+#root .portfolio-app .inquiry-form .field-error, #root .portfolio-app .chat-contact-form .field-error { display: flex; flex-wrap: wrap; margin: 6px 0 0; color: #ff6b5b; font-size: 13px; font-weight: 600; }
+#root .portfolio-app[data-theme="light"] .inquiry-form .field-error, #root .portfolio-app[data-theme="light"] .chat-contact-form .field-error { color: #c9341f; }
+#root .portfolio-app .chat-contact-form .field-error { margin: -4px 0 6px; }
+#root .portfolio-app .field-counter { margin-left: auto; padding-left: 10px; color: var(--muted, #8f8a8c); font-size: 12px; font-weight: 600; letter-spacing: 0; text-transform: none; }
+#root .portfolio-app .field-counter.is-ok { color: #4fd08f; }
+#root .portfolio-app .inquiry-form .field-label { display: flex; align-items: baseline; }
+#root .portfolio-app .chat-panel { isolation: isolate; }
+/* "scale" is separate from "transform", so it never disturbs how a button is positioned. */
+#root .portfolio-app :is(button, .hero-cta, a[class*="button"], a[class*="cta"]):not(:disabled):active { scale: .97; }
+#root .portfolio-app :is(button, .hero-cta, a[class*="button"], a[class*="cta"]) { transition: scale .12s ease, translate .35s cubic-bezier(.16, 1, .3, 1), var(--btn-transition, background-color .2s ease, border-color .2s ease, color .2s ease, box-shadow .2s ease, transform .2s ease, opacity .2s ease); }
+
+/* =====================================================================
+   Chat: formatted replies, follow-up suggestions, phone layout
+   ===================================================================== */
+#root .portfolio-app .chat-rich { display: grid; gap: 9px; font-size: 13.5px; line-height: 1.6; }
+#root .portfolio-app .chat-rich p { margin: 0; white-space: normal; }
+#root .portfolio-app .chat-rich ul, #root .portfolio-app .chat-rich ol { display: grid; gap: 5px; margin: 2px 0 0; padding-left: 18px; }
+#root .portfolio-app .chat-rich ul { list-style: none; padding-left: 4px; }
+#root .portfolio-app .chat-rich ul li { position: relative; padding-left: 15px; }
+#root .portfolio-app .chat-rich ul li::before { content: ''; position: absolute; top: .62em; left: 2px; width: 5px; height: 5px; border-radius: 50%; background: var(--accent, #d6423b); }
+#root .portfolio-app .chat-rich ol li::marker { color: var(--accent, #d6423b); font-weight: 700; }
+#root .portfolio-app .chat-rich strong { font-weight: 700; color: inherit; }
+#root .portfolio-app .chat-rich a { display: inline; margin: 0; color: var(--accent, #d6423b); font-size: inherit; font-weight: 600; text-decoration: underline; text-underline-offset: 2px; word-break: break-word; }
+#root .portfolio-app .chat-message .chat-message-link { display: inline-flex; align-items: center; gap: 6px; margin-top: 10px; padding: 6px 11px; border: 1px solid currentColor; border-radius: 999px; font-size: 12px; font-weight: 700; text-decoration: none; }
+#root .portfolio-app .chat-message .chat-message-link:hover { background: color-mix(in srgb, var(--accent, #d6423b) 12%, transparent); }
+#root .portfolio-app .chat-message.assistant { max-width: 100%; }
+
+#root .portfolio-app .chat-suggestions { display: flex; flex-wrap: wrap; gap: 7px; margin: 2px 0 4px 38px; animation: chat-suggest-in .35s cubic-bezier(.16, 1, .3, 1) both; }
+#root .portfolio-app .chat-suggestions button { padding: 8px 12px; border: 1px solid color-mix(in srgb, var(--accent, #d6423b) 45%, transparent); border-radius: 999px; background: transparent; color: var(--accent, #d6423b); font: 600 12px/1.3 var(--sans, sans-serif); text-align: left; cursor: pointer; transition: background-color .15s ease, scale .12s ease; }
+#root .portfolio-app .chat-suggestions button:hover { background: color-mix(in srgb, var(--accent, #d6423b) 12%, transparent); }
+@keyframes chat-suggest-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+
+/* Phones: the chat becomes a full-screen sheet sized to the visible area, so the
+   keyboard shrinks it instead of pushing it off screen. */
+@media (max-width: 640px) {
+  html.chat-sheet-open, html.chat-sheet-open body { overflow: hidden !important; overscroll-behavior: none; }
+  html.chat-sheet-open #root .portfolio-app .chat-panel {
+    position: fixed !important; top: var(--chat-vt, 0px) !important; right: 0 !important; bottom: auto !important; left: 0 !important;
+    width: 100% !important; max-width: none !important; height: var(--chat-vh, 100dvh) !important; min-height: 0 !important; max-height: none !important;
+    display: flex !important; flex-direction: column; margin: 0 !important; border: 0 !important; border-radius: 0 !important; transform: none !important; z-index: 2147482000;
+  }
+  html.chat-sheet-open #root .portfolio-app .chat-panel > header.chat-panel-header { flex: 0 0 auto; min-height: 0; padding-top: max(12px, env(safe-area-inset-top)); }
+  html.chat-sheet-open #root .portfolio-app .chat-panel :is(.chat-home, .chat-history, .chat-conversation, .chat-contact-screen, .chat-help-screen) { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+  html.chat-sheet-open #root .portfolio-app .chat-panel .chat-form { flex: 0 0 auto; }
+  html.chat-sheet-open #root .portfolio-app .chat-panel .chat-tabs { flex: 0 0 auto; padding-bottom: env(safe-area-inset-bottom); }
+  html.chat-sheet-open #root .portfolio-app .chat-launcher { display: none !important; }
+  /* 16px stops iPhones zooming the page when the field is tapped. */
+  #root .portfolio-app .chat-panel :is(input, textarea, select) { font-size: 16px !important; }
+  #root .portfolio-app .chat-suggestions { margin-left: 0; }
+}
+@media (max-width: 640px) {
+  /* The full-screen chat sits above the site header and everything else. */
+  html.chat-sheet-open #root .portfolio-app .chat-widget { z-index: 2147482000 !important; }
+  html.chat-sheet-open #root .portfolio-app .site-header { visibility: hidden; }
+}
+@media (max-width: 640px) {
+  html.chat-sheet-open.chat-keyboard-open #root .portfolio-app .chat-panel .chat-tabs { display: none !important; }
+}
+
+/* Contact form: budget picker */
+#root .portfolio-app .inquiry-form .budget-field { min-width: 0; margin: 0; padding: 0; border: 0; }
+#root .portfolio-app .inquiry-form .budget-field legend { display: flex; align-items: baseline; gap: 6px; margin-bottom: 10px; padding: 0; }
+#root .portfolio-app .budget-options { display: flex; flex-wrap: wrap; gap: 8px; }
+#root .portfolio-app .budget-option { position: relative; display: inline-flex; margin: 0; cursor: pointer; }
+#root .portfolio-app .budget-option input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+#root .portfolio-app .budget-option span { display: inline-flex; align-items: center; min-height: 40px; padding: 0 15px; border: 1px solid var(--line, #3a3437); border-radius: 999px; background: transparent; color: var(--ink, #f5f3f2); font-size: 14px; font-weight: 600; white-space: nowrap; transition: border-color .15s ease, background-color .15s ease, color .15s ease, scale .12s ease; }
+#root .portfolio-app .budget-option:hover span { border-color: var(--accent, #d6423b); }
+#root .portfolio-app .budget-option input:focus-visible + span { outline: 2px solid var(--accent, #d6423b); outline-offset: 2px; }
+#root .portfolio-app .budget-option.is-selected span { border-color: var(--accent, #d6423b); background: var(--accent, #d6423b); color: #fff; }
+#root .portfolio-app .budget-option:active span { scale: .97; }
+#root .portfolio-app .budget-hint { display: block; margin-top: 8px; color: var(--muted, #8f8a8c); font-size: 12.5px; line-height: 1.5; }
+@media (max-width: 560px) {
+  #root .portfolio-app .budget-option span { min-height: 38px; padding: 0 12px; font-size: 13px; }
+}
+#root .portfolio-app .budget-option.is-custom span { gap: 7px; border-style: dashed; }
+#root .portfolio-app .budget-option.is-custom.is-selected span { border-style: solid; }
+#root .portfolio-app .budget-option.is-custom svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+#root .portfolio-app .budget-custom { margin-top: 12px; animation: chat-suggest-in .3s cubic-bezier(.16, 1, .3, 1) both; }
+#root .portfolio-app .budget-custom input { width: min(420px, 100%); }
+/* The budget heading matches the other field labels. */
+#root .portfolio-app .inquiry-form .budget-field legend { color: inherit; font: inherit; font-size: 12px; font-weight: 600; }
+#root .portfolio-app .contact-form-area .inquiry-form .budget-field { color: #d1c9c8; }
+#root .portfolio-app[data-theme="light"] .contact-form-area .inquiry-form .budget-field { color: inherit; }
+/* Custom budget: currency + amount */
+#root .portfolio-app .budget-custom-row { display: grid; grid-template-columns: minmax(0, 260px) minmax(0, 240px); gap: 10px; }
+#root .portfolio-app .budget-custom-row label { min-width: 0; margin: 0; }
+#root .portfolio-app .budget-currency select { width: 100%; }
+#root .portfolio-app .budget-amount { position: relative; display: block; }
+#root .portfolio-app .budget-amount-symbol { position: absolute; top: 50%; left: 14px; transform: translateY(-50%); color: var(--muted, #8f8a8c); font-weight: 700; pointer-events: none; }
+#root .portfolio-app .budget-amount input { width: 100% !important; font-variant-numeric: tabular-nums; }
+#root .portfolio-app .budget-hint strong { color: var(--ink, #f5f3f2); }
+@media (max-width: 560px) {
+  #root .portfolio-app .budget-custom-row { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* Every red split button: the diagonal slash is see-through (like the header button),
+   so it shows the background of whatever section the button sits on, in both themes. */
+#root .portfolio-app .shared-action-button::before,
+#root .portfolio-app .project-button::before,
+#root .portfolio-app[data-theme="light"] .shared-action-button::before,
+#root .portfolio-app[data-theme="light"] .project-button::before,
+#root .portfolio-app[data-theme="light"] .hero .shared-action-button--hero::before,
+#root .portfolio-app[data-theme="light"] .site-header .site-nav .nav-actions .shared-action-button::before {
+  background-color: transparent !important;
+  background-image: url('/assets/antux/button-brand-red-cut.svg') !important;
+}
+
+/* =====================================================================
+   Custom cursor, tilt, magnetic buttons and scroll blur (mouse devices only)
+   ===================================================================== */
+@media (hover: hover) and (pointer: fine) {
+  html.has-custom-cursor, html.has-custom-cursor * { cursor: none !important; }
+  /* Text fields keep the normal text cursor so typing feels familiar. */
+  html.has-custom-cursor :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), textarea, [contenteditable="true"]) { cursor: text !important; }
+  html.has-custom-cursor iframe { cursor: auto !important; }
+}
+#root .portfolio-app .site-cursor { position: fixed; top: 0; left: 0; z-index: 2147483600; pointer-events: none; opacity: 0; transition: opacity .2s ease-out; }
+#root .portfolio-app .site-cursor.is-visible { opacity: 1; }
+#root .portfolio-app .site-cursor.is-text { opacity: 0; }
+#root .portfolio-app .site-cursor > span { position: absolute; top: 0; left: 0; will-change: transform; }
+#root .portfolio-app .site-cursor-dot::before { content: ''; position: absolute; top: -4px; left: -4px; width: 8px; height: 8px; border-radius: 50%; background: var(--accent, #d6423b); box-shadow: 0 0 0 1.5px rgba(255, 255, 255, .55); transition: scale .2s ease, opacity .2s ease; }
+#root .portfolio-app .site-cursor-ring::before { content: ''; position: absolute; top: -19px; left: -19px; width: 38px; height: 38px; border: 1.5px solid color-mix(in srgb, var(--accent, #d6423b) 70%, transparent); border-radius: 50%; background: color-mix(in srgb, var(--accent, #d6423b) 0%, transparent); scale: .55; opacity: .55; transition: scale .28s cubic-bezier(.16, 1, .3, 1), opacity .2s ease, background-color .2s ease, border-color .2s ease; }
+#root .portfolio-app .site-cursor.is-active .site-cursor-ring::before { scale: 1.25; opacity: 1; background: color-mix(in srgb, var(--accent, #d6423b) 14%, transparent); }
+#root .portfolio-app .site-cursor.is-active .site-cursor-dot::before { scale: .6; }
+#root .portfolio-app .site-cursor.has-label .site-cursor-ring::before { scale: 1.7; background: color-mix(in srgb, var(--accent, #d6423b) 20%, transparent); }
+#root .portfolio-app .site-cursor.is-pressed .site-cursor-ring::before { scale: .85; }
+#root .portfolio-app .site-cursor-label { margin: 38px 0 0 -4px; padding: 5px 10px; border-radius: 999px; background: var(--accent, #d6423b); color: #fff; font: 700 11.5px/1.2 var(--sans, sans-serif); letter-spacing: .02em; white-space: nowrap; opacity: 0; scale: .8; transform-origin: 0 0; transition: opacity .18s ease, scale .22s cubic-bezier(.16, 1, .3, 1); }
+#root .portfolio-app .site-cursor.has-label .site-cursor-label { opacity: 1; scale: 1; }
+#root .portfolio-app .site-cursor-label:empty { display: none; }
+
+/* Tilt toward the cursor */
+#root .portfolio-app :is(.project-card, .pricing-card, .post-card, .journal-post-card, .hero-visual).is-tilting { transition: transform .18s ease-out, border-color .2s ease, box-shadow .2s ease; will-change: transform; }
+#root .portfolio-app :is(.project-card, .pricing-card, .post-card, .journal-post-card, .hero-visual) { transition: transform .5s cubic-bezier(.16, 1, .3, 1), border-color .2s ease, box-shadow .2s ease; }
+
+/* Motion blur while scrolling fast */
+#root .portfolio-app main.is-scroll-blurred { will-change: filter; }
+
+/* Hover state of the red split buttons: the slash stays see-through. */
+#root .portfolio-app .shared-action-button::after,
+#root .portfolio-app .project-button::after {
+  background-color: transparent !important;
+  background-image: url('/assets/antux/button-light-cut.svg') !important;
+  background-size: 100% 100% !important;
+}
+
+/* Hero role: a terminal-style line that types itself, replacing the pill badge. */
+#root .portfolio-app .hero .hero-role.hero-role-typed {
+  display: flex; align-items: baseline; gap: .55ch; width: auto; min-height: 1.35em; margin: 18px 0 0; padding: 0;
+  border: 0; border-radius: 0; background: none; box-shadow: none;
+  color: var(--text-primary, var(--ink)); font: 600 clamp(19px, 1.9vw, 27px)/1.35 var(--mono, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace); letter-spacing: -.01em; white-space: nowrap;
+}
+#root .portfolio-app .hero .hero-role.hero-role-typed::before { content: none; display: none; }
+#root .portfolio-app .hero .hero-role-prompt { color: var(--accent, #d6423b); font-weight: 700; }
+#root .portfolio-app .hero .hero-role-text { font: inherit; color: inherit; }
+#root .portfolio-app .hero .hero-role-caret { align-self: center; width: .58em; height: 1.05em; margin-left: -.2ch; background: var(--accent, #d6423b); animation: hero-caret-blink 1.05s steps(1) infinite; }
+@keyframes hero-caret-blink { 0%, 55% { opacity: 1; } 56%, 100% { opacity: 0; } }
+@media (max-width: 760px) {
+  #root .portfolio-app .hero .hero-role.hero-role-typed { margin-top: 14px; font-size: 17px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  #root .portfolio-app .hero .hero-role-caret { animation: none; }
+}
+#root .portfolio-app .hero .hero-role.hero-role-typed { justify-content: flex-start; align-self: flex-start; margin: 16px 0 22px; text-align: left; }
+#root .portfolio-app .hero .hero-role.hero-role-typed .hero-role-prompt { color: var(--accent, #d6423b) !important; font-weight: 700; }
+#root .portfolio-app .hero .hero-role.hero-role-typed .hero-role-caret { background: var(--accent, #d6423b) !important; flex: 0 0 auto; }
+@media (max-width: 760px) {
+  #root .portfolio-app .hero .hero-role.hero-role-typed { margin: 12px 0 18px; }
+}
+
+/* =====================================================================
+   Project boards: several clean screens composed on a branded backdrop
+   ===================================================================== */
+/* Cards show the whole board (it is designed at this shape), never cropped. */
+#root .portfolio-app .project-grid > .project-card > .project-cover { aspect-ratio: 1752 / 1290; overflow: hidden; }
+#root .portfolio-app .project-grid > .project-card > .project-cover img { width: 100%; height: 100%; object-fit: cover; object-position: center; }
+/* Project page: the wide board fills the frame edge to edge, with no browser bar. */
+#root .portfolio-app .cs-cover.is-board { border: 0; border-radius: clamp(18px, 2.4vw, 32px); background: transparent; }
+#root .portfolio-app .cs-cover.is-board img { aspect-ratio: 16 / 9; object-fit: cover; object-position: center; }
+/* Individual screens in a tidy two-column grid. */
+#root .portfolio-app .cs-gallery { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(14px, 2vw, 24px); }
+#root .portfolio-app .cs-gallery .cs-shot { flex: none; width: 100%; border-radius: 14px; }
+#root .portfolio-app .cs-gallery .cs-shot img { display: block; width: 100%; height: auto; aspect-ratio: 16 / 10; object-fit: cover; object-position: top center; }
+#root .portfolio-app .cs-gallery .cs-shot.is-portrait { max-width: 360px; justify-self: center; }
+#root .portfolio-app .cs-gallery .cs-shot.is-portrait img { aspect-ratio: auto; }
+@media (max-width: 640px) {
+  #root .portfolio-app .cs-gallery { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* ==========================================================================
+   Schedule a call: the invitation beside the contact form and the booking dialog
+   ========================================================================== */
+#root .portfolio-app { --bk-surface: #1b181b; --bk-surface-2: #252125; --bk-line: #383338; --bk-ink: #f5f3f2; --bk-muted: #aaa5a6; --bk-soft: rgba(214, 66, 59, .16); }
+#root .portfolio-app[data-theme="light"] { --bk-surface: #ffffff; --bk-surface-2: #f6f3f1; --bk-line: #e4ddd8; --bk-ink: #26211f; --bk-muted: #6f6763; --bk-soft: rgba(214, 66, 59, .1); }
+
+#root .portfolio-app .booking-callout { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 16px; margin: 0 0 26px; padding: 18px 20px; border: 1px solid var(--bk-line); border-radius: 14px; background: var(--bk-surface); }
+#root .portfolio-app .booking-callout-icon { display: grid; place-items: center; width: 46px; height: 46px; border-radius: 12px; background: var(--bk-soft); color: var(--accent); }
+#root .portfolio-app .booking-callout-copy strong { display: block; color: var(--bk-ink); font: 600 17px/1.3 var(--display, sans-serif); letter-spacing: -.01em; }
+#root .portfolio-app .booking-callout-copy p { margin: 3px 0 0; color: var(--bk-muted); font-size: 14px; line-height: 1.5; }
+#root .portfolio-app .booking-callout-button { display: inline-flex; align-items: center; gap: 10px; min-height: 46px; padding: 0 20px; border: 1px solid var(--accent); border-radius: 10px; background: transparent; color: var(--bk-ink); font: 600 14.5px/1 var(--sans, sans-serif); white-space: nowrap; cursor: pointer; transition: background .2s ease, color .2s ease; }
+#root .portfolio-app .booking-callout-button:hover { background: var(--accent); color: #fff; }
+#root .portfolio-app .booking-button { display: inline-flex; align-items: center; gap: 9px; }
+#root .portfolio-app .footer-booking svg { width: 15px; height: 15px; }
+
+#root .portfolio-app .booking-callout-button { text-decoration: none; }
+#root .portfolio-app .booking-page { min-height: 100vh; padding: clamp(140px, 13vw, 176px) 0 90px; background: #120f12; color: var(--bk-ink); }
+#root .portfolio-app[data-theme="light"] .booking-page { background: #f7f4f2; }
+#root .portfolio-app .booking-layout { display: grid; grid-template-columns: minmax(0, 340px) minmax(0, 1fr); align-items: start; gap: clamp(32px, 5vw, 72px); }
+#root .portfolio-app .booking-intro { position: sticky; top: 130px; min-width: 0; }
+#root .portfolio-app .booking-intro .eyebrow { margin: 0 0 18px; }
+#root .portfolio-app .booking-intro h1 { margin: 0 0 16px; color: var(--bk-ink); font: 600 clamp(34px, 3.6vw, 48px)/1.08 var(--display, sans-serif); letter-spacing: -.03em; text-wrap: balance; }
+#root .portfolio-app .booking-intro h1 span { color: var(--accent); }
+#root .portfolio-app .booking-intro-copy { margin: 0 0 28px; color: var(--bk-muted); font-size: 16px; line-height: 1.65; }
+#root .portfolio-app .booking-facts { display: grid; gap: 4px; margin: 0 0 28px; padding: 0; list-style: none; border-top: 1px solid var(--bk-line); }
+#root .portfolio-app .booking-facts li { display: flex; align-items: center; gap: 13px; padding: 13px 0; border-bottom: 1px solid var(--bk-line); color: var(--bk-ink); font-size: 14.5px; line-height: 1.4; }
+#root .portfolio-app .booking-facts li span { flex: none; display: grid; place-items: center; width: 34px; height: 34px; border-radius: 9px; background: var(--bk-soft); color: var(--accent); }
+#root .portfolio-app .booking-intro-alt { margin: 0; color: var(--bk-muted); font-size: 14px; }
+#root .portfolio-app .booking-intro-alt a { color: var(--bk-ink); font-weight: 600; text-decoration: underline; text-decoration-color: var(--accent); text-underline-offset: 4px; }
+#root .portfolio-app .booking-intro-alt a:hover { color: var(--accent); }
+#root .portfolio-app .booking-panel { position: relative; min-width: 0; min-height: 420px; overflow: hidden; border: 1px solid var(--bk-line); border-radius: 20px; background: var(--bk-surface); color: var(--bk-ink); outline: 0; scroll-margin-top: 120px; }
+#root .portfolio-app .booking-steps { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 20px 28px; list-style: none; border-bottom: 1px solid var(--bk-line); }
+#root .portfolio-app .booking-steps li { display: inline-flex; align-items: center; gap: 8px; color: var(--bk-muted); font: 500 13px/1 var(--sans, sans-serif); }
+#root .portfolio-app .booking-steps li + li::before { content: ""; width: 18px; height: 1px; margin-right: 2px; background: var(--bk-line); }
+#root .portfolio-app .booking-steps li span { display: grid; place-items: center; width: 22px; height: 22px; border: 1px solid var(--bk-line); border-radius: 50%; font-size: 11.5px; font-weight: 600; }
+#root .portfolio-app .booking-steps li.is-current { color: var(--bk-ink); font-weight: 600; }
+#root .portfolio-app .booking-steps li.is-current span { border-color: var(--accent); background: var(--accent); color: #fff; }
+#root .portfolio-app .booking-steps li.is-done span { border-color: transparent; background: var(--bk-soft); color: var(--accent); }
+#root .portfolio-app .booking-body { padding: 26px 28px 28px; }
+#root .portfolio-app .booking-label { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin: 0 0 10px; color: var(--bk-ink); font: 600 13px/1.3 var(--sans, sans-serif); letter-spacing: .02em; }
+#root .portfolio-app .booking-label span { color: var(--bk-muted); font-weight: 400; }
+#root .portfolio-app .booking-picker { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, .9fr); gap: 32px; align-items: start; }
+#root .portfolio-app .booking-slots { min-width: 0; padding-left: 32px; border-left: 1px solid var(--bk-line); }
+#root .portfolio-app .booking-month { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 0 16px; }
+#root .portfolio-app .booking-month strong { color: var(--bk-ink); font: 600 17px/1.2 var(--display, sans-serif); letter-spacing: -.01em; }
+#root .portfolio-app .booking-month span { display: flex; gap: 6px; }
+#root .portfolio-app .booking-month button { display: grid; place-items: center; width: 36px; height: 36px; padding: 0; border: 1px solid var(--bk-line); border-radius: 10px; background: transparent; color: var(--bk-ink); cursor: pointer; transition: border-color .15s ease, color .15s ease; }
+#root .portfolio-app .booking-month button:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
+#root .portfolio-app .booking-month button:disabled { opacity: .35; cursor: not-allowed; }
+#root .portfolio-app :is(.booking-weekdays, .booking-grid) { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
+#root .portfolio-app .booking-weekdays { margin-bottom: 8px; }
+#root .portfolio-app .booking-weekdays span { color: var(--bk-muted); font: 500 11.5px/1.6 var(--sans, sans-serif); letter-spacing: .06em; text-align: center; text-transform: uppercase; }
+#root .portfolio-app .booking-grid button { position: relative; aspect-ratio: 1; min-height: 40px; max-height: 54px; width: 100%; padding: 0; border: 1px solid transparent; border-radius: 12px; background: var(--bk-soft); color: var(--bk-ink); font: 600 15px/1 var(--sans, sans-serif); font-variant-numeric: tabular-nums; cursor: pointer; transition: border-color .15s ease, background .15s ease, color .15s ease; }
+#root .portfolio-app .booking-grid button:hover:not(:disabled) { border-color: var(--accent); }
+#root .portfolio-app .booking-grid button:disabled { background: transparent; color: var(--bk-muted); font-weight: 400; opacity: .5; cursor: default; }
+#root .portfolio-app .booking-grid button.is-today::after { content: ""; position: absolute; left: 50%; bottom: 6px; width: 4px; height: 4px; border-radius: 50%; background: currentColor; transform: translateX(-50%); }
+#root .portfolio-app .booking-grid button.active { border-color: var(--accent); background: var(--accent); color: #fff; }
+#root .portfolio-app .booking-legend { display: flex; align-items: center; gap: 8px; margin: 16px 0 0; color: var(--bk-muted); font-size: 12.5px; }
+#root .portfolio-app .booking-legend i { width: 14px; height: 14px; border-radius: 5px; background: var(--bk-soft); }
+#root .portfolio-app .booking-label { min-height: 36px; align-items: center; margin-bottom: 16px; font: 600 17px/1.2 var(--display, sans-serif); letter-spacing: -.01em; }
+#root .portfolio-app .booking-label span { font: 400 13px/1.2 var(--sans, sans-serif); letter-spacing: 0; white-space: nowrap; }
+#root .portfolio-app .booking-times { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; max-height: 372px; margin-right: -8px; padding-right: 8px; overflow-y: auto; scrollbar-width: thin; }
+#root .portfolio-app .booking-times button { min-height: 46px; padding: 0 10px; border: 1px solid var(--bk-line); border-radius: 10px; background: transparent; color: var(--bk-ink); font: 500 14.5px/1 var(--sans, sans-serif); font-variant-numeric: tabular-nums; cursor: pointer; transition: border-color .15s ease, background .15s ease; }
+#root .portfolio-app .booking-times button:hover { border-color: var(--accent); }
+#root .portfolio-app .booking-times button.active { border-color: var(--accent); background: var(--accent); color: #fff; font-weight: 600; }
+#root .portfolio-app .booking-slots-empty { margin: 0; color: var(--bk-muted); font-size: 14px; line-height: 1.5; }
+#root .portfolio-app :is(.booking-grid, .booking-times, .booking-month) button:focus-visible, #root .portfolio-app :is(.booking-primary, .booking-secondary, .booking-link, .booking-callout-button):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+#root .portfolio-app :is(.booking-loading, .booking-empty) { display: grid; justify-items: center; gap: 14px; padding: 34px 10px; color: var(--bk-muted); font-size: 14.5px; text-align: center; }
+#root .portfolio-app .booking-empty p { margin: 0; }
+#root .portfolio-app .booking-spinner { width: 28px; height: 28px; border: 3px solid var(--bk-line); border-top-color: var(--accent); border-radius: 50%; animation: booking-spin .8s linear infinite; }
+@keyframes booking-spin { to { transform: rotate(360deg); } }
+#root .portfolio-app .booking-error { margin: 0 0 14px; padding: 11px 14px; border-radius: 10px; background: var(--bk-soft); color: var(--accent); font-size: 14px; line-height: 1.45; }
+#root .portfolio-app .booking-chosen { display: flex; align-items: center; gap: 10px; margin: 0 0 18px; padding: 12px 14px; border-radius: 12px; background: var(--bk-surface-2); color: var(--bk-muted); font-size: 14px; }
+#root .portfolio-app .booking-chosen svg { flex: none; color: var(--accent); }
+#root .portfolio-app .booking-chosen span { flex: 1; min-width: 0; }
+#root .portfolio-app .booking-chosen strong { color: var(--bk-ink); font-weight: 600; }
+#root .portfolio-app .booking-chosen button { padding: 0; border: 0; background: none; color: var(--accent); font: 600 13.5px/1 var(--sans, sans-serif); cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+#root .portfolio-app .booking-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 16px; }
+#root .portfolio-app .booking-fields label { display: grid; gap: 6px; min-width: 0; }
+#root .portfolio-app .booking-fields label.is-wide { grid-column: 1 / -1; }
+#root .portfolio-app .booking-fields label > span { color: var(--bk-ink); font: 500 13px/1.3 var(--sans, sans-serif); }
+#root .portfolio-app .booking-fields label > span i { color: var(--accent); font-style: normal; }
+#root .portfolio-app .booking-fields label > span small { margin-left: 4px; color: var(--bk-muted); font-size: 12px; font-weight: 400; }
+#root .portfolio-app .booking-fields :is(input, select, textarea) { width: 100%; min-height: 46px; padding: 11px 13px; border: 1px solid var(--bk-line); border-radius: 10px; background: var(--bk-surface-2); color: var(--bk-ink); font: 400 16px/1.4 var(--sans, sans-serif); }
+#root .portfolio-app .booking-fields textarea { resize: vertical; }
+#root .portfolio-app .booking-fields :is(input, select, textarea):focus { outline: 0; border-color: var(--accent); box-shadow: 0 0 0 3px var(--bk-soft); }
+#root .portfolio-app .booking-fields [aria-invalid="true"] { border-color: var(--accent); }
+#root .portfolio-app .booking-fields em { color: var(--accent); font-size: 12.5px; font-style: normal; }
+#root .portfolio-app .booking-trap { position: absolute !important; left: -9999px; width: 1px; height: 1px; overflow: hidden; }
+#root .portfolio-app .booking-actions { flex: none; display: flex; align-items: center; justify-content: flex-end; gap: 12px; margin-top: 20px; }
+#root .portfolio-app .booking-actions.is-bar { margin: 0; padding: 18px 28px; border-top: 1px solid var(--bk-line); background: var(--bk-surface-2); }
+#root .portfolio-app .booking-pick { flex: 1; min-width: 0; color: var(--bk-muted); font-size: 14px; line-height: 1.4; }
+#root .portfolio-app .booking-pick strong { color: var(--bk-ink); font-weight: 600; }
+#root .portfolio-app :is(.booking-primary, .booking-secondary) { display: inline-flex; align-items: center; justify-content: center; gap: 9px; min-height: 46px; padding: 0 22px; border-radius: 10px; font: 600 15px/1 var(--sans, sans-serif); text-decoration: none; white-space: nowrap; cursor: pointer; transition: background .15s ease, border-color .15s ease, opacity .15s ease; }
+#root .portfolio-app .booking-primary { border: 1px solid var(--accent); background: var(--accent); color: #fff; }
+#root .portfolio-app .booking-primary:hover:not(:disabled) { background: #c2362f; border-color: #c2362f; }
+#root .portfolio-app .booking-primary:disabled { opacity: .45; cursor: not-allowed; }
+#root .portfolio-app .booking-secondary { border: 1px solid var(--bk-line); background: transparent; color: var(--bk-ink); }
+#root .portfolio-app .booking-secondary:hover { border-color: var(--accent); }
+#root .portfolio-app .booking-done { display: grid; justify-items: center; gap: 14px; padding-top: 48px; padding-bottom: 48px; text-align: center; }
+#root .portfolio-app .booking-done h2 { margin: 4px 0 0; color: var(--bk-ink); font: 600 28px/1.15 var(--display, sans-serif); letter-spacing: -.02em; }
+#root .portfolio-app .booking-done-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 12px 16px; margin-top: 8px; }
+#root .portfolio-app .booking-link { padding: 0; border: 0; background: none; color: var(--bk-muted); font: 500 14px/1 var(--sans, sans-serif); text-decoration: underline; text-underline-offset: 4px; cursor: pointer; }
+#root .portfolio-app .booking-link:hover { color: var(--accent); }
+#root .portfolio-app .booking-done-mark { display: grid; place-items: center; width: 62px; height: 62px; border-radius: 50%; background: var(--bk-soft); color: var(--accent); }
+#root .portfolio-app .booking-done-when { display: grid; gap: 4px; margin: 4px 0 0; }
+#root .portfolio-app .booking-done-when strong { color: var(--bk-ink); font: 600 22px/1.2 var(--display, sans-serif); letter-spacing: -.01em; }
+#root .portfolio-app .booking-done-when span { color: var(--bk-muted); font-size: 14.5px; }
+#root .portfolio-app .booking-done-copy { max-width: 440px; margin: 0; color: var(--bk-muted); font-size: 14.5px; line-height: 1.6; }
+#root .portfolio-app .booking-done-copy strong { color: var(--bk-ink); font-weight: 600; overflow-wrap: anywhere; }
+@media (max-width: 700px) {
+  #root .portfolio-app .booking-callout { grid-template-columns: auto minmax(0, 1fr); }
+  #root .portfolio-app .booking-callout-button { grid-column: 1 / -1; justify-content: center; }
+  #root .portfolio-app .booking-steps { flex-wrap: nowrap; padding: 16px 18px; gap: 6px; }
+  #root .portfolio-app .booking-steps li { white-space: nowrap; }
+  #root .portfolio-app .booking-steps li:not(.is-current) { font-size: 0; gap: 0; }
+  #root .portfolio-app .booking-steps li:not(.is-current)::before { margin-right: 6px; }
+  #root .portfolio-app .booking-steps li { font-size: 12px; }
+  #root .portfolio-app .booking-steps li + li::before { width: 10px; }
+  #root .portfolio-app .booking-body { padding: 20px 18px 22px; }
+  #root .portfolio-app .booking-fields { grid-template-columns: minmax(0, 1fr); }
+  #root .portfolio-app .booking-actions.is-bar { flex-wrap: wrap; padding: 16px 18px 18px; }
+  #root .portfolio-app .booking-actions.is-bar .booking-primary { flex: 1 1 100%; }
+  #root .portfolio-app .booking-panel { overflow: clip; border-radius: 16px; }
+  #root .portfolio-app .booking-grid { gap: 4px; }
+  #root .portfolio-app .booking-times { grid-template-columns: repeat(3, minmax(0, 1fr)); max-height: none; margin-right: 0; padding-right: 0; }
+}
+@media (max-width: 980px) {
+  #root .portfolio-app .booking-layout { grid-template-columns: minmax(0, 1fr); gap: 32px; }
+  #root .portfolio-app .booking-intro { position: static; }
+  #root .portfolio-app .booking-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 24px; }
+  #root .portfolio-app .booking-page { padding-top: 128px; padding-bottom: 60px; }
+}
+@media (max-width: 760px) {
+  #root .portfolio-app .booking-picker { grid-template-columns: minmax(0, 1fr); gap: 24px; }
+  #root .portfolio-app .booking-slots { padding: 24px 0 0; border-left: 0; border-top: 1px solid var(--bk-line); }
+}
+@media (max-width: 520px) { #root .portfolio-app .booking-facts { grid-template-columns: minmax(0, 1fr); } }
+/* Moving between booking steps: a short loading veil, then the next step rises in. */
+#root .portfolio-app .booking-busy { position: absolute; inset: 0; z-index: 3; display: grid; place-content: center; justify-items: center; gap: 14px; background: color-mix(in srgb, var(--bk-surface) 88%, transparent); backdrop-filter: blur(3px); color: var(--bk-ink); font-size: 14.5px; font-weight: 500; animation: booking-veil .18s ease both; }
+#root .portfolio-app :is(.booking-body, .booking-actions.is-bar) { animation: booking-step .42s cubic-bezier(.2, .8, .2, 1) both; }
+#root .portfolio-app .booking-times button { animation: booking-step .32s cubic-bezier(.2, .8, .2, 1) both; }
+#root .portfolio-app .booking-times button:nth-child(n+3) { animation-delay: .04s; }
+#root .portfolio-app .booking-times button:nth-child(n+5) { animation-delay: .08s; }
+#root .portfolio-app .booking-times button:nth-child(n+7) { animation-delay: .12s; }
+#root .portfolio-app .booking-dots { display: inline-flex; gap: 4px; }
+#root .portfolio-app .booking-dots i { width: 5px; height: 5px; border-radius: 50%; background: currentColor; animation: booking-dot .9s ease-in-out infinite; }
+#root .portfolio-app .booking-dots i:nth-child(2) { animation-delay: .15s; }
+#root .portfolio-app .booking-dots i:nth-child(3) { animation-delay: .3s; }
+@keyframes booking-veil { from { opacity: 0; } to { opacity: 1; } }
+@keyframes booking-step { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+@keyframes booking-dot { 0%, 100% { opacity: .35; transform: translateY(0); } 50% { opacity: 1; transform: translateY(-3px); } }
+@media (prefers-reduced-motion: reduce) { #root .portfolio-app .booking-spinner { animation-duration: 2s; } #root .portfolio-app :is(.booking-body, .booking-actions.is-bar, .booking-times button, .booking-busy, .booking-dots i) { animation: none; } }
+
+/* Blog index: three articles to a row, twelve to a page. */
+#root .portfolio-app .journal-paged-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: stretch; gap: 22px; }
+#root .portfolio-app .journal-paged-item { display: flex; min-width: 0; }
+#root .portfolio-app .journal-paged-item > .journal-post-card { flex: 1; width: 100%; }
+#root .portfolio-app .journal-paged-note { margin: clamp(28px, 4vw, 44px) 0 0; color: var(--bk-muted); font-size: 13.5px; text-align: center; }
+#root .portfolio-app .journal-paged .projects-pagination { margin-top: 14px; }
+@media (max-width: 820px) { #root .portfolio-app .journal-paged-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; } }
+@media (max-width: 560px) { #root .portfolio-app .journal-paged-grid { grid-template-columns: minmax(0, 1fr); } }
+
+/* Featured article: a firmer shade behind the headline so it reads cleanly over any cover artwork. */
+#root .portfolio-app .blog-featured-card::after { background: linear-gradient(90deg, rgba(18, 15, 18, .94) 0%, rgba(18, 15, 18, .82) 38%, rgba(18, 15, 18, .28) 66%, rgba(18, 15, 18, 0) 86%), linear-gradient(0deg, rgba(18, 15, 18, .5), rgba(18, 15, 18, 0) 55%); }
+@media (max-width: 760px) { #root .portfolio-app .blog-featured-card::after { background: linear-gradient(0deg, rgba(18, 15, 18, .94), rgba(18, 15, 18, .7) 55%, rgba(18, 15, 18, .2) 90%); } }

@@ -1,0 +1,51 @@
+/* Processing overlay (shared by the public site and the admin). */
+.process-overlay {
+  --po-card: #ffffff; --po-ink: #17171c; --po-muted: #6f6f7a; --po-line: #ececf1; --po-accent: #e0402f; --po-ok: #1f9a5b; --po-backdrop: rgba(20, 20, 26, .34);
+  position: fixed; inset: 0; z-index: 2147483000; display: grid; place-items: center; padding: 20px;
+  background: var(--po-backdrop); -webkit-backdrop-filter: blur(10px) saturate(120%); backdrop-filter: blur(10px) saturate(120%);
+  animation: po-fade-in .22s ease-out both;
+}
+.process-overlay.is-dark { --po-card: #1c1a1d; --po-ink: #f5f3f2; --po-muted: #a9a3a6; --po-line: #34303340; --po-accent: #ff5a47; --po-ok: #4fd08f; --po-backdrop: rgba(6, 5, 7, .55); }
+.process-overlay.is-contained { position: absolute; z-index: 50; border-radius: inherit; }
+.process-overlay.is-closing { animation: po-fade-out .22s ease-in both; }
+.process-card {
+  display: grid; justify-items: center; gap: 14px; width: min(360px, 100%); padding: 30px 28px 26px; border: 1px solid var(--po-line); border-radius: 24px;
+  background: var(--po-card); box-shadow: 0 30px 80px -30px rgba(0, 0, 0, .45); color: var(--po-ink); text-align: center;
+  font-family: 'Plus Jakarta Sans', 'Barlow', system-ui, sans-serif; animation: po-card-in .38s cubic-bezier(.16, 1, .3, 1) both;
+}
+.process-overlay.is-contained .process-card { width: min(300px, 100%); padding: 24px 20px 20px; }
+.process-mark { width: 56px; height: 56px; display: grid; place-items: center; }
+.process-ring { width: 48px; height: 48px; border: 4px solid color-mix(in srgb, var(--po-accent) 18%, transparent); border-top-color: var(--po-accent); border-radius: 50%; animation: po-spin .8s linear infinite; }
+.process-mark svg { width: 56px; height: 56px; fill: none; stroke-width: 3.4; stroke-linecap: round; stroke-linejoin: round; }
+.process-card.is-success .process-mark svg circle { stroke: var(--po-ok); stroke-dasharray: 151; stroke-dashoffset: 151; animation: po-draw .5s ease-out forwards; }
+.process-card.is-success .process-mark svg path { stroke: var(--po-ok); stroke-dasharray: 40; stroke-dashoffset: 40; animation: po-draw .35s .3s ease-out forwards; }
+.process-card.is-error .process-mark svg { stroke: var(--po-accent); }
+.process-card.is-error { animation: po-shake .4s ease-in-out; }
+.process-title { font-size: 18px; font-weight: 700; line-height: 1.3; letter-spacing: -.01em; }
+.process-message { margin: 0; color: var(--po-muted); font-size: 14px; line-height: 1.5; }
+.process-steps { display: grid; gap: 9px; width: 100%; margin: 2px 0 0; padding: 0; list-style: none; text-align: left; }
+.process-steps li { display: flex; align-items: center; gap: 10px; color: var(--po-muted); font-size: 14px; font-weight: 500; line-height: 1.35; transition: color .25s ease; }
+.process-steps li.is-active { color: var(--po-ink); font-weight: 650; }
+.process-steps li.is-done { color: var(--po-ink); }
+.process-step-dot { position: relative; width: 18px; height: 18px; flex: 0 0 auto; border: 2px solid var(--po-line); border-radius: 50%; transition: background-color .25s ease, border-color .25s ease; }
+.process-steps li.is-active .process-step-dot { border-color: var(--po-accent); border-top-color: transparent; animation: po-spin .75s linear infinite; }
+.process-steps li.is-done .process-step-dot { border-color: var(--po-ok); background: var(--po-ok); animation: po-pop .3s ease-out; }
+.process-step-dot svg { position: absolute; inset: 1px; width: 12px; height: 12px; fill: none; stroke: #fff; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+
+@keyframes po-fade-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes po-fade-out { from { opacity: 1; } to { opacity: 0; } }
+@keyframes po-card-in { from { opacity: 0; transform: translateY(14px) scale(.96); } to { opacity: 1; transform: none; } }
+@keyframes po-spin { to { transform: rotate(360deg); } }
+@keyframes po-draw { to { stroke-dashoffset: 0; } }
+@keyframes po-pop { 0% { transform: scale(.6); } 70% { transform: scale(1.15); } 100% { transform: scale(1); } }
+@keyframes po-shake { 0%, 100% { transform: translateX(0); } 20%, 60% { transform: translateX(-7px); } 40%, 80% { transform: translateX(7px); } }
+@media (prefers-reduced-motion: reduce) {
+  .process-overlay, .process-card, .process-card.is-error { animation: none; }
+  .process-ring, .process-steps li.is-active .process-step-dot { animation-duration: 1.6s; }
+}
+
+/* Inline field checks */
+.field-error { display: flex; align-items: center; gap: 6px; margin: 6px 0 0; color: #e0402f; font-size: 13px; font-weight: 600; line-height: 1.35; animation: po-card-in .25s ease-out both; }
+.field-error button { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-decoration: underline; cursor: pointer; }
+.has-field-error input, .has-field-error textarea, input.has-field-error, textarea.has-field-error { border-color: #e0402f !important; box-shadow: 0 0 0 3px rgba(224, 64, 47, .14) !important; }
+.shake { animation: po-shake .4s ease-in-out; }

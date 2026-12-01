@@ -11,8 +11,11 @@ export function getSetting(key, fallback = {}) {
   return row ? parseJson(row.value_json, fallback) : fallback;
 }
 
+const PRIVATE_SETTINGS = new Set(['booking_google', 'autoblog_token']);
+
 export function getAllSettings() {
-  return Object.fromEntries(all('SELECT key, value_json FROM site_settings').map(({ key, value_json }) => [key, parseJson(value_json, {})]));
+  // Stored credentials (a Google sign-in, the auto-blog access key) never leave the server.
+  return Object.fromEntries(all('SELECT key, value_json FROM site_settings').filter(({ key }) => !PRIVATE_SETTINGS.has(key)).map(({ key, value_json }) => [key, parseJson(value_json, {})]));
 }
 
 export function mapService(row) {
@@ -116,7 +119,7 @@ export function getPublicContent() {
   return {
     profile: settings.profile || {},
     homepage: settings.homepage || {},
-    seo: settings.seo || {},
+    seo: { ...(settings.seo || {}), pages: settings.seo_tools?.pages || {} },
     features: { termsEnabled: Boolean(features.termsEnabled), paymentsEnabled: false },
     services, projects, featuredProjects: projects.filter((project) => project.featured).slice(0, 6),
     testimonials, recentPosts: posts, chatbot,

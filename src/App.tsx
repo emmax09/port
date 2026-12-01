@@ -1,16 +1,25 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { useScrollProgress, useScrollReveal } from './scrollReveal.ts';
+import { useSiteInteractions } from './interactions.ts';
+import { HomePreloader } from './Preloader.tsx';
+import { checkEmail, checkName, ProcessOverlay, useProcess } from './ProcessOverlay.tsx';
+import { ChatRichText } from './ChatRichText.tsx';
+import { BookingButton, BookingCallout, BookingPage } from './Booking.tsx';
+import { cleanAmount, currencyOptions, currencySymbol, defaultCurrency, formatAmount } from './currency.ts';
+const siteTone = () => (typeof document !== 'undefined' && document.querySelector('.portfolio-app')?.getAttribute('data-theme') === 'light' ? 'light' : 'dark');
 import { apiRequest, prettyDate } from './api.ts';
 import SharedActionButton from './SharedActionButton.tsx';
 import { InlineRichText } from './RichText.tsx';
+import { buildPageSchema, pageTitle as formatPageTitle, plainSummary, staticPageMeta } from './seo.ts';
 
-const BrandContext = createContext({ name: 'codecSTUDIO', socialImage: '' });
+const BrandContext = createContext<{ name: string; socialImage: string; baseUrl: string; content: Record<string, any> }>({ name: 'codecSTUDIO', socialImage: '', baseUrl: '', content: {} });
 
 function usePageMeta(title, description, canonicalUrl = '', image = '', type = 'website', noindex = false) {
   const brand = useContext(BrandContext);
   const brandName = brand.name;
   const pageImage = image || brand.socialImage;
   useEffect(() => {
-    const pageTitle = !title ? brandName : title.toLowerCase().includes(brandName.toLowerCase()) ? title : `${title} — ${brandName}`;
+    const pageTitle = formatPageTitle(title || '', brandName);
     document.title = pageTitle;
     if (description) {
       let meta = document.querySelector<HTMLMetaElement>('meta[name="description"]');
@@ -19,7 +28,7 @@ function usePageMeta(title, description, canonicalUrl = '', image = '', type = '
     }
     let canonical = document.querySelector<HTMLLinkElement>('link[rel="canonical"]');
     if (!canonical) { canonical = document.createElement('link'); canonical.rel = 'canonical'; document.head.append(canonical); }
-    canonical.href = canonicalUrl || window.location.href.split('#')[0];
+    canonical.href = canonicalUrl || `${brand.baseUrl || window.location.origin}${window.location.pathname === '/' ? '/' : window.location.pathname.replace(/\/+$/, '')}`;
     const meta = (selector: string, attrs: Record<string, string>, value: string) => {
       let element = document.querySelector<HTMLMetaElement>(selector);
       if (!element) { element = document.createElement('meta'); Object.entries(attrs).forEach(([key, item]) => element.setAttribute(key, item)); document.head.append(element); }
@@ -34,12 +43,24 @@ function usePageMeta(title, description, canonicalUrl = '', image = '', type = '
       catch { document.querySelector('meta[property="og:image"]')?.remove(); }
     } else document.querySelector('meta[property="og:image"]')?.remove();
     meta('meta[name="twitter:card"]', { name: 'twitter:card' }, pageImage ? 'summary_large_image' : 'summary');
+    meta('meta[name="twitter:title"]', { name: 'twitter:title' }, pageTitle);
+    meta('meta[name="twitter:description"]', { name: 'twitter:description' }, description);
     let robots = document.querySelector<HTMLMetaElement>('meta[name="robots"]');
-    if (noindex) {
-      if (!robots) { robots = document.createElement('meta'); robots.name = 'robots'; document.head.append(robots); }
-      robots.content = 'noindex, nofollow';
-    }
-  }, [title, description, canonicalUrl, pageImage, type, brandName, noindex]);
+    if (!robots) { robots = document.createElement('meta'); robots.name = 'robots'; document.head.append(robots); }
+    robots.content = noindex ? 'noindex, nofollow' : 'index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1';
+  }, [title, description, canonicalUrl, pageImage, type, brandName, brand.baseUrl, noindex]);
+}
+
+function siteOrigin(configured) {
+  try { return configured ? new URL(configured).origin : ''; }
+  catch { return ''; }
+}
+
+// Title and description for one of the fixed pages, from the shared definitions.
+function useStaticPageMeta(path: string) {
+  const { content } = useContext(BrandContext);
+  const meta = staticPageMeta(path, content);
+  usePageMeta(meta?.title || '', meta?.description || '');
 }
 
 function useLivePublicData(path: string, unavailableState: 'missing' | 'error' = 'missing') {
@@ -85,7 +106,15 @@ function useLivePublicData(path: string, unavailableState: 'missing' | 'error' =
   return { data, state };
 }
 
-function JsonLd({ data }) {
+// Structured data for the current page. The server sends the same graph in the
+// first response; once the app renders its own copy, the server's is removed so
+// a page never carries two.
+function PageSchema({ project = null, post = null }: { project?: Record<string, any> | null; post?: Record<string, any> | null }) {
+  const brand = useContext(BrandContext);
+  const content = brand.content;
+  const path = window.location.pathname === '/' ? '/' : window.location.pathname.replace(/\/+$/, '');
+  const data = buildPageSchema({ path, baseUrl: brand.baseUrl || window.location.origin, content, project, post });
+  useEffect(() => { document.getElementById('page-schema')?.remove(); }, []);
   return <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(data).replace(/</g, '\\u003c') }} />;
 }
 
@@ -98,9 +127,14 @@ function Brand({ name = 'codecSTUDIO', footer = false, chat = false }) {
   const brandName = name || 'codecSTUDIO';
   const initial = brandName.slice(0, 1).toUpperCase();
   const remainder = brandName.slice(1);
-  const studioIndex = remainder.indexOf('STUDIO');
+  // Two-tone wordmark: the part from the first capital on ("STUDIO") is the accent.
+  // A three-word name (e.g. CodeByName) accents only the middle word.
+  const studioIndex = remainder.search(/[A-Z]/);
   const first = studioIndex > 0 ? remainder.slice(0, studioIndex) : remainder;
   const suffix = studioIndex > 0 ? remainder.slice(studioIndex) : '';
+  const middle = suffix.match(/^[A-Z][a-z]+(?=[A-Z][a-z])/)?.[0] || '';
+  const accent = middle || suffix;
+  const tail = middle ? suffix.slice(middle.length) : '';
   const markGradientId = `brand-mark-gradient-${footer ? 'footer' : chat ? 'chat' : 'header'}`;
   return (
     <a className={`brand${footer ? ' brand-footer' : ''}${chat ? ' brand-chat' : ''}`} href="/" aria-label={`${brandName}, home`}>
@@ -119,7 +153,7 @@ function Brand({ name = 'codecSTUDIO', footer = false, chat = false }) {
         ) : (
           <span className="brand-initial-letter" aria-hidden="true">{initial}</span>
         )}
-        <span className="brand-word"><strong>{first}</strong>{suffix && <span>{suffix}</span>}</span>
+        <span className="brand-word"><strong>{first}</strong>{accent && <span>{accent}</span>}{tail && <strong className="brand-word-tail">{tail}</strong>}</span>
       </span>
     </a>
   );
@@ -199,7 +233,7 @@ function Header({ content, pathname, theme, onToggleTheme }) {
       <div className="nav-shell">
         <Brand name={brandName} />
         <button ref={menuButton} className="menu-toggle" type="button" aria-label={isOpen ? 'Close navigation' : 'Open navigation'} aria-expanded={isOpen} aria-controls="site-nav" onClick={() => setIsOpen((open) => !open)}>
-          <span>{isOpen ? 'Close' : 'Menu'}</span><i /><i />
+          <span>{isOpen ? 'Close' : 'Menu'}</span><i /><i /><i />
         </button>
         <ThemeToggle theme={theme} onToggle={onToggleTheme} className="theme-toggle-mobile" />
         <button className={`site-nav-backdrop${isOpen ? ' is-open' : ''}`} type="button" tabIndex={-1} aria-label="Close navigation menu" aria-hidden={!isOpen} onClick={dismissMenu} />
@@ -208,13 +242,13 @@ function Header({ content, pathname, theme, onToggleTheme }) {
             <div><span>codecSTUDIO</span><strong>Explore</strong></div>
             <button ref={closeMenuButton} className="mobile-nav-close" type="button" aria-label="Close navigation menu" onClick={dismissMenu}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" /></svg></button>
           </div>
-          <a href={home && content?.services?.length ? '#services' : '/services'} aria-current={pathname === '/services' ? 'page' : undefined} onClick={closeMenu}>Services</a>
+          <a href={home ? '#services' : '/#services'} onClick={closeMenu}>Services</a>
           <a href={home && content?.featuredProjects?.length ? '#portfolio' : '/projects'} aria-current={workActive ? 'page' : undefined} onClick={closeMenu}>Portfolio</a>
           <a href={resumeHref} onClick={closeMenu}>Resume</a>
           <a href={home && content?.services?.length ? '#pricing' : '/#pricing'} onClick={closeMenu}>Pricing</a>
           <a href="/blog" aria-current={journalActive ? 'page' : undefined} onClick={closeMenu}>Blog</a>
           <div className="nav-actions">
-            <SharedActionButton variant="header" href={home ? '#contact' : '/contact'} onClick={closeMenu} label="Let’s Talk" icon={<svg viewBox="0 0 20 20"><path d="M3.5 3h13a1 1 0 0 1 1 1v9.5a1 1 0 0 1-1 1H9l-5.5 3V4a1 1 0 0 1 0-1Z" /></svg>} />
+            <SharedActionButton variant="header" href="/contact" onClick={closeMenu} label="Let’s Talk" icon={<svg viewBox="0 0 20 20"><path d="M3.5 3h13a1 1 0 0 1 1 1v9.5a1 1 0 0 1-1 1H9l-5.5 3V4a1 1 0 0 1 0-1Z" /></svg>} />
             <ThemeToggle theme={theme} onToggle={onToggleTheme} className="theme-toggle-desktop" />
           </div>
         </nav>
@@ -246,25 +280,46 @@ function Hero({ content }) {
     label,
     url: profile.socials?.find((social) => social.label?.toLowerCase().includes(label.toLowerCase()))?.url || '',
   }));
-  const [roleIndex, setRoleIndex] = useState(0);
-  const activeRole = roleList[roleIndex % roleList.length] || 'Web Developer';
-
+  // The roles type themselves out like a terminal line: type, pause, delete, next.
+  const [typedRole, setTypedRole] = useState(roleList[0] || 'Web Developer');
   useEffect(() => {
-    if (roleList.length < 2 || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return undefined;
-    const timer = window.setInterval(() => setRoleIndex((current) => (current + 1) % roleList.length), 2800);
-    return () => window.clearInterval(timer);
+    const roles = roleKey.split('|').filter(Boolean);
+    if (!roles.length) return undefined;
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) { setTypedRole(roles[0]); return undefined; }
+    let index = 0; let length = 0; let deleting = false; let timer = 0;
+    const tick = () => {
+      const role = roles[index];
+      if (!deleting) {
+        length += 1;
+        setTypedRole(role.slice(0, length));
+        if (length >= role.length) {
+          if (roles.length < 2) return;
+          deleting = true; timer = window.setTimeout(tick, 1900); return;
+        }
+        timer = window.setTimeout(tick, 55 + Math.random() * 55);
+      } else {
+        length -= 1;
+        setTypedRole(role.slice(0, length));
+        if (length <= 0) { deleting = false; index = (index + 1) % roles.length; timer = window.setTimeout(tick, 320); return; }
+        timer = window.setTimeout(tick, 28);
+      }
+    };
+    setTypedRole('');
+    timer = window.setTimeout(tick, 700);
+    return () => window.clearTimeout(timer);
   }, [roleKey]);
 
   return (
     <section className="hero" id="top" aria-labelledby="hero-title">
       <div className="hero-inner section-wrap">
         <div className="hero-copy">
-          <h1 id="hero-title">Hey <img className="hero-wave" src="/assets/antux/hand-wave.png" alt="" aria-hidden="true" /> I'm {ownerName}</h1>
-          <h2 className="hero-role"><span key={activeRole} aria-live="off">{activeRole}</span></h2>
+          <h1 id="hero-title"><span className="hero-hello">Hey <img className="hero-wave" src="/assets/antux/hand-wave.png" alt="" aria-hidden="true" /></span> <span className="hero-name">I'm {ownerName}</span></h1>
+          <h2 className="hero-role hero-role-typed" aria-label={roleList.join(', ')}><span className="hero-role-prompt" aria-hidden="true">&gt;</span><span className="hero-role-text" aria-hidden="true">{typedRole}</span><span className="hero-role-caret" aria-hidden="true" /></h2>
           <p className="hero-summary">{heroDescriptionParts.map((part, index) => index % 2 === 1 ? <strong key={`hero-copy-${index}`}>{part}</strong> : part)}</p>
           <div className="hero-cta-row">
-            <SharedActionButton variant="hero" href="#contact" label={home.primaryAction || 'Start a Project'} icon={<svg viewBox="0 0 24 24"><path d="M12 19V5m0 0 6 6m-6-6-6 6" /></svg>} />
+            <SharedActionButton variant="hero" href="/contact" label={home.primaryAction || 'Start a Project'} icon={<svg viewBox="0 0 24 24"><path d="M12 19V5m0 0 6 6m-6-6-6 6" /></svg>} />
             <a className="hero-cta hero-cta-secondary" href="#portfolio">{home.secondaryAction || 'View My Work'} <span aria-hidden="true">↗</span></a>
+            {profile.resumeUrl && <a className="hero-cta hero-cta-secondary hero-cta-cv" href={profile.resumeUrl} target="_blank" rel="noreferrer" download={profile.resumeUrl.startsWith('/uploads/') ? `${(ownerName || 'cv').replace(/\s+/g, '-')}-CV.pdf` : undefined}>Download CV <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 19.5h14" /></svg></a>}
           </div>
           <nav className="hero-socials hero-socials-sample" aria-label="Social profiles">
             {heroSocials.map(({ label, url }) => url
@@ -300,6 +355,7 @@ function ArticleShareIcon({ kind }) {
 }
 
 function ArticleComments({ slug }) {
+  const { process: commentProcess, run: runComment } = useProcess();
   const [comments, setComments] = useState([]);
   const [loadState, setLoadState] = useState('loading');
   const [form, setForm] = useState({ name: '', email: '', comment: '', website: '' });
@@ -322,10 +378,13 @@ function ArticleComments({ slug }) {
 
   async function submit(event) {
     event.preventDefault();
+    if (commentProcess.open) return;
+    const problem = checkName(form.name) || checkEmail(form.email).error || (String(form.comment || '').trim().length < 2 ? 'Write a comment before posting.' : '');
+    if (problem) { setNotice({ type: 'error', text: problem }); return; }
     setBusy(true);
     setNotice({ type: '', text: '' });
     try {
-      await apiRequest(`/public/posts/${encodeURIComponent(slug)}/comments`, { method: 'POST', body: form });
+      await runComment({ title: 'Posting your comment', steps: ['Checking your comment', 'Sending it for review'], successTitle: 'Comment received', task: () => apiRequest(`/public/posts/${encodeURIComponent(slug)}/comments`, { method: 'POST', body: form }) });
       setForm((current) => ({ ...current, comment: '', website: '' }));
       setNotice({ type: 'success', text: 'Thanks for sharing your thoughts. Your comment will appear after review.' });
     } catch (error) {
@@ -342,7 +401,8 @@ function ArticleComments({ slug }) {
         {loadState === 'ready' && comments.length === 0 && <p className="article-comments-empty">No comments yet. Be the first to share a thought.</p>}
         {comments.map((item) => <article className="article-comment" key={item.id}><div className="article-comment-meta"><span className="article-comment-avatar" aria-hidden="true">{item.name.slice(0, 1).toUpperCase()}</span><strong>{item.name}</strong><time dateTime={item.createdAt}>{prettyDate(item.createdAt, { month: 'short', day: 'numeric', year: 'numeric' })}</time></div><p>{item.body}</p></article>)}
       </div>
-      <form className="article-comment-form" onSubmit={submit}>
+      <form className="article-comment-form" onSubmit={submit} noValidate>
+        <ProcessOverlay process={commentProcess} tone={siteTone()} />
         <div className="article-comment-fields">
           <label><span>Name</span><input type="text" name="name" autoComplete="name" minLength={2} maxLength={80} required value={form.name} onChange={(event) => change('name', event.target.value)} /></label>
           <label><span>Email</span><input type="email" name="email" autoComplete="email" maxLength={254} required value={form.email} onChange={(event) => change('email', event.target.value)} /></label>
@@ -400,7 +460,7 @@ function ServicesSection({ services, heading = 'Your website should do more than
     <section className={`services-section section-wrap${compact ? ' page-section' : ''}`} id={id} aria-labelledby={`${id}-title`}>
       <div className="section-heading section-heading-centered">
         <div><p className="eyebrow">What I do</p><h2 id={`${id}-title`}>{heading}</h2></div>
-        {!compact && <p className="section-intro">It should make a strong first impression, communicate your value, and turn interest into action. I combine thoughtful design, frontend engineering, and WordPress development to build fast, intuitive, and scalable websites that help businesses stand out, earn trust, and grow.</p>}
+        {!compact && <p className="section-intro">I design and build fast, intuitive websites that help businesses stand out, earn trust, and grow.</p>}
       </div>
       <div className="service-carousel" role="region" aria-label="Services carousel" aria-roledescription="carousel">
       <div className="service-grid" ref={serviceTrackRef} onScroll={syncCarousel} tabIndex={0} role="list" aria-label="Available services">
@@ -438,7 +498,7 @@ function ProjectCard({ project }) {
         {project.coverImage ? <img src={project.coverImage} alt={project.coverAlt || ''} loading="lazy" /> : <div className="project-placeholder"><span>CODECSTUDIO / CASE STUDY</span><strong>{project.title}</strong><i>{project.projectType || 'Website project'}</i></div>}
       </a>
       <div className="project-info">
-        <div className="project-meta-row"><div className="project-tags">{(tags.length ? tags : [project.projectType || 'Selected work']).map((tag) => <span key={tag}>{tag}</span>)}</div><a className="project-cover-arrow" href={projectUrl} aria-label={`Open ${project.title} case study`}>↗</a></div>
+        <div className="project-meta-row"><div className="project-tags">{(tags.length ? tags : [project.projectType || 'Selected work']).map((tag) => <span key={tag}>{tag}</span>)}</div><a className="project-cover-arrow" href={projectUrl} aria-label={`Open ${project.title} case study`}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7M8 7h9v9" /></svg></a></div>
         {(project.clientLabel || project.projectType) && <p className="project-type">{project.clientLabel || project.projectType}</p>}
         <h3><a href={projectUrl}>{project.title}</a></h3><p>{project.summary}</p>
       </div>
@@ -446,15 +506,19 @@ function ProjectCard({ project }) {
   );
 }
 
-function ProjectsSection({ projects, all = false, className = '' }) {
+const projectDate = (project) => Date.parse(project.publishedAt || project.createdAt || '') || 0;
+const newestProjectsFirst = (projects = []) => [...projects].sort((a, b) => projectDate(b) - projectDate(a));
+
+function ProjectsSection({ projects, all = false, className = '', total = null, footer = null }) {
   if (!projects?.length && !all) return null;
   return (
     <section className={`work-section section-wrap${all ? ' projects-work-section' : ''}${className ? ` ${className}` : ''}`} id="portfolio" aria-labelledby="work-title">
       <div className={`section-heading${all ? ' projects-page-heading' : ' section-heading-centered'}`}>
         <div><p className="eyebrow">{all ? 'PORTFOLIO / SELECTED WORK' : 'SELECTED WORK'}</p><h2 id="work-title">Selected work<span className="heading-period">.</span></h2></div>
-        <div className="projects-heading-aside"><p className="section-intro">{all ? 'A closer look at the websites, builds, and ideas behind the work.' : 'A few thoughtful projects, with the thinking and craft behind each one.'}</p>{all && <span className="projects-count"><b>{String(projects?.length || 0).padStart(2, '0')}</b> PROJECTS</span>}</div>
+        <div className="projects-heading-aside"><p className="section-intro">{all ? 'A closer look at the websites, builds, and ideas behind the work.' : 'A few thoughtful projects, with the thinking and craft behind each one.'}</p>{all && <span className="projects-count"><b>{String(total ?? projects?.length ?? 0).padStart(2, '0')}</b> PROJECTS</span>}</div>
       </div>
       {projects?.length ? <div className="project-grid">{projects.map((project) => <ProjectCard key={project.id} project={project} />)}</div> : <div className="work-empty-card"><span className="empty-code-mark" aria-hidden="true">&lt;/&gt;</span><div className="work-empty-copy"><p className="eyebrow">CASE STUDIES</p><h3>New case studies are on the way.</h3><p>I’m preparing a selection of recent website and development work. Have a project in mind? Let’s talk it through.</p><SharedActionButton href="/contact" className="work-empty-action" label="Discuss a project" /></div></div>}
+      {footer}
       {!all && projects.length > 0 && <div className="all-work-cta"><SharedActionButton href="/projects" className="all-work-button" label="View all projects" /></div>}
     </section>
   );
@@ -509,7 +573,7 @@ function AboutSection({ content, id = 'about', compact = false }) {
   const serviceCount = content.services?.length || 0;
   const overviewStats = [
     { value: '100+', label: 'Projects completed' },
-    { value: '3+', label: 'Years of experience' },
+    { value: '4+', label: 'Years of experience' },
     { value: '100%', label: 'Customer satisfaction' },
     { value: String(serviceCount).padStart(2, '0'), label: 'Services offered' },
   ];
@@ -552,6 +616,10 @@ function AboutSection({ content, id = 'about', compact = false }) {
   );
 }
 
+// The tools behind the services listed on the site. Edit this list to match
+// your real stack.
+const resumeTools = ['WordPress', 'WooCommerce', 'React', 'JavaScript', 'HTML & CSS', 'Figma'];
+
 function ResumeSection({ content }) {
   const profile = content.profile || {};
   const services = content.services || [];
@@ -574,6 +642,7 @@ function ResumeSection({ content }) {
       <div className="resume-heading">
         <div><p className="eyebrow">Résumé</p><h2 id="resume-title">My expertise<span className="heading-period">.</span></h2></div>
         <p>My areas of focus and the steps I take to bring each project together.</p>
+        {profile.resumeUrl && <SharedActionButton href={profile.resumeUrl} className="resume-download" label="Download CV" target="_blank" rel="noreferrer" icon={<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m-5-5 5 5 5-5M5 20h14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg>} />}
       </div>
       <div className="resume-grid">
         {focusAreas.length > 0 && <div className="resume-timeline">
@@ -598,19 +667,17 @@ function ResumeSection({ content }) {
           </div>
         </div>}
       </div>
+      <div className="resume-tools">
+        <h3>Tools I work with</h3>
+        <ul>{resumeTools.map((tool) => <li key={tool}>{tool}</li>)}</ul>
+      </div>
     </section>
   );
 }
 
 function TestimonialsSection({ testimonials }) {
   if (!testimonials?.length) return null;
-  return <section className="testimonials-section section-wrap" aria-labelledby="testimonials-title"><div className="testimonial-heading"><p className="eyebrow">CLIENT NOTES</p><h2 id="testimonials-title">Good work is a team effort<span>.</span></h2></div><div className="testimonial-grid">{testimonials.map((item) => <figure className="testimonial-card" key={item.id}><blockquote>“{item.quote}”</blockquote><figcaption><strong>{item.author}</strong>{item.role && <span>{item.role}</span>}{item.organization && <span>{item.organization}</span>}</figcaption></figure>)}</div></section>;
-}
-
-function PartnerSection({ projects = [] }) {
-  const partners = [...new Set(projects.filter((project) => project.clientApproved && project.clientLabel).map((project) => project.clientLabel))];
-  if (!partners.length) return null;
-  return <section className="partner-section" aria-labelledby="partner-title"><div className="section-wrap"><div className="partner-heading"><p className="eyebrow">Selected collaborations</p><h2 id="partner-title">Good work grows through collaboration.</h2></div><div className="partner-list" aria-label="Approved client names">{partners.map((partner) => <span className="partner-name" key={partner}>{partner}</span>)}</div></div></section>;
+  return <section className="testimonials-section section-wrap" aria-labelledby="testimonials-title"><div className="testimonial-heading"><p className="eyebrow">CLIENT NOTES</p><h2 id="testimonials-title">Good work is a team effort<span>.</span></h2></div><div className="testimonial-grid">{testimonials.map((item) => <figure className="testimonial-card" key={item.id}><span className="testimonial-mark" aria-hidden="true">“</span><blockquote>{item.quote}</blockquote><figcaption><span className="testimonial-avatar" aria-hidden="true">{(item.author || '?').trim().slice(0, 1).toUpperCase()}</span><span className="testimonial-person"><strong>{item.author}</strong>{(item.role || item.organization) && <span>{[item.role, item.organization].filter(Boolean).join(' · ')}</span>}</span></figcaption></figure>)}</div></section>;
 }
 
 function PricingSection({ services = [] }) {
@@ -651,7 +718,7 @@ function FaqSection({ faqs = [] }) {
         return <details className="faq-item" key={faq.id || faq.question}><summary><span className="faq-number">{String(number).padStart(2, '0')}</span><span className="faq-question">{faq.question}</span><span className="faq-toggle" aria-hidden="true">+</span></summary><div className="faq-answer">{faq.answer.split(/\n{2,}/).map((paragraph, paragraphIndex) => <p key={`${faq.id || faq.question}-${paragraphIndex}`}>{paragraph}</p>)}</div></details>;
       })}</div>)}</div>
     </div>
-    <div className="section-wrap faq-closing"><div><p className="eyebrow">STILL HAVE SOMETHING IN MIND?</p><h3>Have a project in mind? Let’s make it happen.</h3><p>Whether you’re starting from scratch, improving an existing website, or looking for a developer to bring your designs to life, I’d love to learn more about what you’re building.</p></div><SharedActionButton href="#contact" label="Let’s Discuss Your Project" iconClassName="project-button-arrow-diagonal" /></div>
+    <div className="section-wrap faq-closing"><div><p className="eyebrow">STILL HAVE SOMETHING IN MIND?</p><h3>Have a project in mind? Let’s make it happen.</h3><p>Whether you’re starting from scratch, improving an existing website, or looking for a developer to bring your designs to life, I’d love to learn more about what you’re building.</p></div><SharedActionButton href="/contact" label="Let’s Discuss Your Project" iconClassName="project-button-arrow-diagonal" /></div>
   </section>;
 }
 
@@ -685,9 +752,9 @@ function ContactBlock({ content }) {
   return (
     <section className="contact-section" id="contact" aria-labelledby="contact-title">
       <div className="section-wrap contact-wrap">
-        <div className="contact-top"><p className="eyebrow">Contact</p><span className="contact-note">Have a project in mind?</span></div>
+        <div className="contact-top"><p className="eyebrow">Contact</p></div>
         <div className="contact-content">
-          <div className="contact-form-area"><div className="contact-form-heading"><h2 id="contact-title">{heading}</h2><p>Tell me a little about what you’re planning. I’ll get back to you about a good next step.</p></div><InquiryForm services={content.services || []} /></div>
+          <div className="contact-form-area"><div className="contact-form-heading"><h2 id="contact-title">{heading}</h2><p>Tell me a little about what you’re planning. I’ll get back to you about a good next step.</p></div><BookingCallout /><InquiryForm services={content.services || []} /></div>
         </div>
       </div>
     </section>
@@ -697,27 +764,90 @@ function ContactBlock({ content }) {
 function Footer({ content }) {
   const email = content.profile?.email;
   const socials = content.profile?.socials || [];
-  return <footer className="site-footer"><div className="section-wrap footer-inner"><div className="footer-main"><Brand name={content.profile?.brandName || 'codecSTUDIO'} footer /><p>Thoughtful design. Clear communication. Solid builds.</p></div><div className="footer-bottom"><span>© {new Date().getFullYear()} {content.profile?.brandName || 'codecSTUDIO'}</span></div><div className="footer-contact">{email && <a href={`mailto:${email}`}>{email}</a>}{socials.map((item) => <a href={item.url} key={`${item.label}-${item.url}`} target="_blank" rel="noreferrer">{item.label} ↗</a>)}<a href="/privacy">Privacy</a>{content.features?.termsEnabled && <a href="/terms">Terms</a>}</div></div></footer>;
+  return <footer className="site-footer"><div className="section-wrap footer-inner"><div className="footer-main"><Brand name={content.profile?.brandName || 'codecSTUDIO'} footer /><p>Thoughtful design. Clear communication. Solid builds.</p></div><div className="footer-bottom"><span>© {new Date().getFullYear()} {content.profile?.brandName || 'codecSTUDIO'}</span></div><div className="footer-contact">{email && <a href={`mailto:${email}`}>{email}</a>}{socials.map((item) => <a href={item.url} key={`${item.label}-${item.url}`} target="_blank" rel="noreferrer">{item.label} ↗</a>)}<BookingButton className="footer-booking">Book a call</BookingButton><a href="/privacy">Privacy</a>{content.features?.termsEnabled && <a href="/terms">Terms</a>}</div></div></footer>;
 }
+
+const INQUIRY_BUDGETS = ['Under $500', '$500 – $1,500', '$1,500 – $3,000', '$3,000 – $5,000', '$5,000 – $10,000', '$10,000+', 'Not sure yet'];
+const CUSTOM_BUDGET = 'Custom amount';
 
 function InquiryForm({ services }) {
   const [form, setForm] = useState({ name: '', email: '', projectType: '', budgetRange: '', timeline: '', message: '', website: '' });
   const [status, setStatus] = useState({ phase: 'idle', message: '' });
-  function update(event) { setForm((current) => ({ ...current, [event.target.name]: event.target.value })); }
+  const [errors, setErrors] = useState({ name: '', email: '', suggestion: '', message: '', budget: '' });
+  const [customBudget, setCustomBudget] = useState('');
+  const [budgetCurrency, setBudgetCurrency] = useState(() => defaultCurrency());
+  const currencyList = useMemo(() => currencyOptions(), []);
+  const customPreview = formatAmount(customBudget, budgetCurrency);
+  const customInputRef = useRef<HTMLInputElement>(null);
+  const { process, run } = useProcess();
+  const isCustomBudget = form.budgetRange === CUSTOM_BUDGET;
+  function chooseBudget(option) {
+    setForm((current) => ({ ...current, budgetRange: current.budgetRange === option ? '' : option }));
+    if (errors.budget) setErrors((current) => ({ ...current, budget: '' }));
+    if (option === CUSTOM_BUDGET && form.budgetRange !== CUSTOM_BUDGET) window.setTimeout(() => customInputRef.current?.focus(), 40);
+  }
+  function update(event) {
+    const { name, value } = event.target;
+    setForm((current) => ({ ...current, [name]: value }));
+    if (errors[name]) setErrors((current) => ({ ...current, [name]: '', ...(name === 'email' ? { suggestion: '' } : {}) }));
+  }
   async function submit(event) {
     event.preventDefault();
+    if (process.open) return;
+    const emailCheck = checkEmail(form.email);
+    const messageLength = form.message.trim().length;
+    const next = {
+      name: checkName(form.name), email: emailCheck.error, suggestion: emailCheck.suggestion || '',
+      message: !messageLength ? 'Tell me a little about your project.' : messageLength < 20 ? `Add a little more detail (${20 - messageLength} more character${20 - messageLength === 1 ? '' : 's'}).` : '',
+      budget: isCustomBudget && !customPreview ? 'Enter your budget amount.' : '',
+    };
+    setErrors(next);
+    if (next.name || next.email || next.message || next.budget) {
+      const formElement = event.currentTarget as HTMLFormElement;
+      formElement.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
+      return;
+    }
     setStatus({ phase: 'sending', message: '' });
     try {
-      await apiRequest('/public/inquiries', { method: 'POST', body: form });
-      setStatus({ phase: 'success', message: 'Thanks for getting in touch. Your enquiry has been received.' });
+      await run({ title: 'Sending your enquiry', steps: ['Checking your details', 'Sending your enquiry', 'Letting Emmanuel know'], successTitle: 'Enquiry sent', successMs: 900,
+        task: () => apiRequest('/public/inquiries', { method: 'POST', body: { ...form, name: form.name.trim(), email: form.email.trim(), budgetRange: isCustomBudget ? `${customPreview} (${budgetCurrency}, custom)` : form.budgetRange } }) });
+      setStatus({ phase: 'success', message: 'Thanks for getting in touch. Your enquiry has been received, and you’ll hear back soon.' });
       setForm({ name: '', email: '', projectType: '', budgetRange: '', timeline: '', message: '', website: '' });
+      setCustomBudget('');
     } catch (error) { setStatus({ phase: 'error', message: error.message }); }
   }
+  const fieldError = (key, id) => errors[key] ? <span className="field-error" id={id} role="alert">{key === 'email' && errors.suggestion ? <>Did you mean <button type="button" onClick={() => { setForm((current) => ({ ...current, email: errors.suggestion })); setErrors((current) => ({ ...current, email: '', suggestion: '' })); }}>{errors.suggestion}</button>?</> : errors[key]}</span> : null;
   return (
-    <form className="inquiry-form" onSubmit={submit}>
-      <div className="form-row"><label><span className="field-label">Name <span className="required-mark" aria-hidden="true">*</span></span><input name="name" autoComplete="name" required minLength={2} maxLength={120} value={form.name} onChange={update} /></label><label><span className="field-label">Email <span className="required-mark" aria-hidden="true">*</span></span><input name="email" type="email" autoComplete="email" required maxLength={254} value={form.email} onChange={update} /></label></div>
+    <form className="inquiry-form" onSubmit={submit} noValidate>
+      <ProcessOverlay process={process} tone={siteTone()} />
+      <div className="form-row"><label className={errors.name ? 'has-field-error' : ''}><span className="field-label">Name <span className="required-mark" aria-hidden="true">*</span></span><input name="name" autoComplete="name" required minLength={2} maxLength={120} value={form.name} onChange={update} aria-invalid={Boolean(errors.name)} aria-describedby={errors.name ? 'inquiry-name-error' : undefined} />{fieldError('name', 'inquiry-name-error')}</label><label className={errors.email ? 'has-field-error' : ''}><span className="field-label">Email <span className="required-mark" aria-hidden="true">*</span></span><input name="email" type="email" autoComplete="email" required maxLength={254} value={form.email} onChange={update} aria-invalid={Boolean(errors.email)} aria-describedby={errors.email ? 'inquiry-email-error' : undefined} />{fieldError('email', 'inquiry-email-error')}</label></div>
       <div className="form-row"><label><span className="field-label">Project type <span className="field-optional">Optional</span></span><select name="projectType" value={form.projectType} onChange={update}><option value="">Choose a service</option>{services.map((service) => <option value={service.title} key={service.id}>{service.title}</option>)}<option value="Other">Something else</option></select></label><label><span className="field-label">Timeline <span className="field-optional">Optional</span></span><select name="timeline" value={form.timeline} onChange={update}><option value="">Choose a timeline</option><option>Flexible</option><option>Within 1 month</option><option>1–3 months</option><option>3+ months</option></select></label></div>
-      <label><span className="field-label">Tell me about your project <span className="required-mark" aria-hidden="true">*</span></span><textarea name="message" required minLength={20} maxLength={4000} rows={6} value={form.message} onChange={update} /></label>
+      <fieldset className="budget-field">
+        <legend className="field-label">Budget <span className="field-optional">Optional · ranges in USD, or set your own in any currency</span></legend>
+        <div className="budget-options" role="radiogroup" aria-label="Project budget">
+          {[...INQUIRY_BUDGETS, CUSTOM_BUDGET].map((option) => <label key={option} className={`budget-option${form.budgetRange === option ? ' is-selected' : ''}${option === CUSTOM_BUDGET ? ' is-custom' : ''}`}>
+            <input type="radio" name="budgetRange" value={option} checked={form.budgetRange === option} onChange={() => {}} onClick={() => chooseBudget(option)} />
+            <span>{option === CUSTOM_BUDGET ? <><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16v4Z" /></svg>{option}</> : option}</span>
+          </label>)}
+        </div>
+        {isCustomBudget && <div className={`budget-custom${errors.budget ? ' has-field-error' : ''}`}>
+          <div className="budget-custom-row">
+            <label className="budget-currency"><span className="sr-only">Currency</span>
+              <select value={budgetCurrency} onChange={(event) => setBudgetCurrency(event.target.value)} aria-label="Currency">
+                <optgroup label="Popular">{currencyList.popular.map((item) => <option key={item.code} value={item.code}>{item.label}</option>)}</optgroup>
+                <optgroup label="All currencies">{currencyList.rest.map((item) => <option key={item.code} value={item.code}>{item.label}</option>)}</optgroup>
+              </select>
+            </label>
+            <label className="budget-amount"><span className="sr-only">Budget amount</span>
+              <span className="budget-amount-symbol" aria-hidden="true">{currencySymbol(budgetCurrency)}</span>
+              <input style={{ paddingLeft: `calc(18px + ${Math.max(1, currencySymbol(budgetCurrency).length)}ch)` }} id="inquiry-custom-budget" ref={customInputRef} type="text" inputMode="decimal" autoComplete="off" maxLength={20} value={customBudget} onChange={(event) => { setCustomBudget(cleanAmount(event.target.value)); if (errors.budget) setErrors((current) => ({ ...current, budget: '' })); }} placeholder="0" aria-invalid={Boolean(errors.budget)} aria-describedby={errors.budget ? 'inquiry-budget-error' : 'inquiry-budget-help'} />
+            </label>
+          </div>
+          {errors.budget ? <span className="field-error" id="inquiry-budget-error" role="alert">{errors.budget}</span> : <small className="budget-hint" id="inquiry-budget-help">{customPreview ? <>Your budget: <strong>{customPreview}</strong> ({budgetCurrency})</> : 'Pick your currency and enter the amount.'}</small>}
+        </div>}
+        {!isCustomBudget && <small className="budget-hint">A rough range is fine. It helps suggest the right approach; you’ll still get an exact quote.</small>}
+      </fieldset>
+      <label className={errors.message ? 'has-field-error' : ''}><span className="field-label">Tell me about your project <span className="required-mark" aria-hidden="true">*</span><span className={`field-counter${form.message.trim().length >= 20 ? ' is-ok' : ''}`} aria-hidden="true">{form.message.trim().length < 20 ? `${form.message.trim().length}/20 min` : `${form.message.length}/4000`}</span></span><textarea name="message" required minLength={20} maxLength={4000} rows={6} value={form.message} onChange={update} aria-invalid={Boolean(errors.message)} aria-describedby={errors.message ? 'inquiry-message-error' : undefined} />{fieldError('message', 'inquiry-message-error')}</label>
       <label className="honeypot" aria-hidden="true" tabIndex={-1}>Leave this field empty<input name="website" tabIndex={-1} autoComplete="off" value={form.website} onChange={update} /></label>
       <p className="form-privacy">Your details are used to respond to this enquiry. See the <a href="/privacy">privacy notice</a>.</p>
       <div className="form-submit"><SharedActionButton type="submit" disabled={status.phase === 'sending'} label={status.phase === 'sending' ? 'Sending…' : 'Send enquiry'} iconClassName="project-button-arrow-send" icon={<svg viewBox="0 0 24 24"><path d="M4 12h15m-6-6 6 6-6 6" /></svg>} />{status.message && <p className={`form-status ${status.phase}`} role="status">{status.message}</p>}</div>
@@ -725,8 +855,13 @@ function InquiryForm({ services }) {
   );
 }
 
+function BookingRoute({ theme }) {
+  useStaticPageMeta('/book');
+  return <><BookingPage tone={theme === 'light' ? 'light' : 'dark'} /><PageSchema /></>;
+}
+
 function ContactPage({ content }) {
-  usePageMeta('Contact', 'Send a project enquiry to codecSTUDIO.');
+  useStaticPageMeta('/contact');
   const email = content.profile?.email;
   return <main id="main" className="contact-page-main">
     <header className="section-wrap contact-page-intro">
@@ -734,12 +869,64 @@ function ContactPage({ content }) {
       {email && <a className="contact-page-email" href={`mailto:${email}`}><span>Email me directly</span><strong>{email}</strong><span aria-hidden="true">↗</span></a>}
     </header>
     <ContactBlock content={content} />
-  </main>;
+  <PageSchema /></main>;
+}
+
+const PROJECTS_PER_PAGE = 9;
+const POSTS_PER_PAGE = 12;
+const pageFromUrl = () => Math.max(1, Number.parseInt(new URLSearchParams(window.location.search).get('page') || '1', 10) || 1);
+
+function pageNumbers(current, last) {
+  if (last <= 7) return Array.from({ length: last }, (_, index) => index + 1);
+  const pages = new Set([1, last, current - 1, current, current + 1].filter((page) => page >= 1 && page <= last));
+  const sorted = [...pages].sort((a, b) => a - b);
+  return sorted.flatMap((page, index) => (index && page - sorted[index - 1] > 1 ? ['gap-' + page, page] : [page]));
+}
+
+function ProjectsPagination({ page, pageCount, onChange, label = 'Projects pages' }) {
+  if (pageCount <= 1) return null;
+  return (
+    <nav className="projects-pagination" aria-label={label}>
+      <button type="button" className="pagination-step" onClick={() => onChange(page - 1)} disabled={page <= 1} aria-label="Previous page">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6" /></svg><span>Previous</span>
+      </button>
+      <ol>
+        {pageNumbers(page, pageCount).map((item) => typeof item === 'string'
+          ? <li key={item} className="pagination-gap" aria-hidden="true">…</li>
+          : <li key={item}><button type="button" className={item === page ? 'is-current' : ''} aria-current={item === page ? 'page' : undefined} aria-label={`Page ${item}`} onClick={() => onChange(item)}>{item}</button></li>)}
+      </ol>
+      <button type="button" className="pagination-step" onClick={() => onChange(page + 1)} disabled={page >= pageCount} aria-label="Next page">
+        <span>Next</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6" /></svg>
+      </button>
+    </nav>
+  );
 }
 
 function ProjectsPage({ content }) {
-  usePageMeta('Selected work', 'Website design and development projects.');
-  return <main id="main" className="public-page projects-page"><ProjectsSection projects={content.projects || []} all /></main>;
+  useStaticPageMeta('/projects');
+  const projects = useMemo(() => newestProjectsFirst(content.projects || []), [content.projects]);
+  const pageCount = Math.max(1, Math.ceil(projects.length / PROJECTS_PER_PAGE));
+  const [page, setPage] = useState(pageFromUrl);
+  const current = Math.min(page, pageCount);
+
+  useEffect(() => {
+    const onPop = () => setPage(pageFromUrl());
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, []);
+
+  const goTo = (next) => {
+    const target = Math.min(Math.max(1, next), pageCount);
+    if (target === current) return;
+    setPage(target);
+    const url = new URL(window.location.href);
+    if (target === 1) url.searchParams.delete('page'); else url.searchParams.set('page', String(target));
+    window.history.pushState(window.history.state, '', `${url.pathname}${url.search}${url.hash}`);
+    document.getElementById('portfolio')?.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
+  };
+
+  const visible = projects.slice((current - 1) * PROJECTS_PER_PAGE, current * PROJECTS_PER_PAGE);
+  return <main id="main" className="public-page projects-page"><h1 className="sr-only">{staticPageMeta('/projects', content)?.title || 'Projects'}</h1><ProjectsSection projects={visible} total={projects.length} all footer={<ProjectsPagination page={current} pageCount={pageCount} onChange={goTo} />} /><PageSchema /></main>;
 }
 
 function projectVideoEmbed(value) {
@@ -762,13 +949,13 @@ function projectVideoEmbed(value) {
   return '';
 }
 
-function publishedBlockFrameStyle(style = {}) {
+function publishedBlockFrameStyle(style: any = {}) {
   const color = /^#[0-9a-f]{6}$/i.test(style.backgroundColor || '') ? style.backgroundColor : undefined;
   const px = (value, max) => Number.isInteger(Number(value)) && value !== '' ? `${Math.max(0, Math.min(max, Number(value)))}px` : undefined;
   return { backgroundColor: color, padding: px(style.padding, 100), marginTop: px(style.marginTop, 140), marginBottom: px(style.marginBottom, 140) };
 }
 
-function publishedBlockTextStyle(style = {}) {
+function publishedBlockTextStyle(style: any = {}) {
   return {
     color: /^#[0-9a-f]{6}$/i.test(style.color || '') ? style.color : undefined,
     fontSize: Number.isInteger(Number(style.fontSize)) && style.fontSize !== '' ? `${Math.max(10, Math.min(72, Number(style.fontSize)))}px` : undefined,
@@ -778,7 +965,7 @@ function publishedBlockTextStyle(style = {}) {
   };
 }
 
-function publishedBlockButtonStyle(style = {}) {
+function publishedBlockButtonStyle(style: any = {}) {
   const padding = Number.isInteger(Number(style.padding)) && style.padding !== '' ? `${Math.max(0, Math.min(100, Number(style.padding)))}px` : undefined;
   return {
     ...publishedBlockTextStyle(style),
@@ -837,42 +1024,105 @@ function ProjectContentBlocks({ blocks = [] }) {
 
 function ProjectDetailPage({ slug }) {
   const { data: project, state } = useLivePublicData(`/public/projects/${encodeURIComponent(slug)}`);
-  usePageMeta(state === 'missing' ? 'Page not found' : project?.seoTitle || project?.title || 'Project', state === 'missing' ? 'This project is unavailable.' : project?.seoDescription || project?.summary, project?.canonicalUrl, project?.socialImage || project?.coverImage);
+  usePageMeta(state === 'missing' ? 'Page not found' : project?.seoTitle || project?.title || 'Project', state === 'missing' ? 'This project is unavailable.' : plainSummary(project?.seoDescription || project?.summary), project?.canonicalUrl, project?.socialImage || project?.coverImage);
+  const [viewer, setViewer] = useState(-1);
+  // A wide "board" (several screens composed on a branded backdrop) leads the page when the project has one.
+  const boardImage = project?.socialImage && project.socialImage !== project.coverImage ? project.socialImage : '';
+  const heroImage = boardImage || project?.coverImage || '';
+  const images = project ? [heroImage, ...(project.gallery || [])].filter(Boolean) : [];
+  useEffect(() => {
+    if (viewer < 0) return undefined;
+    const onKey = (event) => {
+      if (event.key === 'Escape') setViewer(-1);
+      if (event.key === 'ArrowRight') setViewer((index) => (index + 1) % images.length);
+      if (event.key === 'ArrowLeft') setViewer((index) => (index - 1 + images.length) % images.length);
+    };
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    window.addEventListener('keydown', onKey);
+    return () => { window.removeEventListener('keydown', onKey); document.body.style.overflow = previousOverflow; };
+  }, [viewer, images.length]);
   if (state === 'loading') return <main id="main" className="public-page section-wrap"><p className="loading-line">Loading project…</p></main>;
   if (state === 'missing') return <NotFound />;
-  return <main id="main" className="case-study section-wrap">
-    <header className="case-study-header">
+  const host = (() => { try { return new URL(project.liveUrl).hostname.replace(/^www\./, ''); } catch { return ''; } })();
+  const deliverables = String(project.deliverables || '').split(/;\s*|\n+/).map((item) => item.trim().replace(/\.$/, '')).filter(Boolean);
+  const sections = [
+    ['The brief', project.problem],
+    ['Design approach', project.approach],
+    ['How it was built', project.decisions],
+  ].filter(([, text]) => text);
+  const paragraphs = (text) => String(text).split(/\n{2,}/).map((part) => part.trim()).filter(Boolean);
+  const galleryOffset = heroImage ? 1 : 0;
+  const arrow = <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7M8 7h9v9" /></svg>;
+  return <main id="main" className="case-study cs-page section-wrap">
+    <header className="cs-hero">
       <a className="back-link" href="/projects"><span aria-hidden="true">←</span> All projects</a>
-      <div className="case-study-heading">
-        <div className="case-study-title"><p className="eyebrow">{project.projectType || 'PROJECT CASE STUDY'}</p><h1>{project.title}</h1></div>
-        <p className="case-summary">{project.summary}</p>
+      <div className="cs-hero-grid">
+        <div className="cs-hero-copy">
+          {project.projectType && <p className="cs-kicker">{project.projectType}</p>}
+          <h1>{project.title}</h1>
+          <p className="cs-summary">{project.summary}</p>
+          <div className="cs-actions">
+            {project.liveUrl && <a className="cs-btn cs-btn-primary" href={project.liveUrl} target="_blank" rel="noreferrer">Visit live site {arrow}</a>}
+            <a className="cs-btn cs-btn-ghost" href="/contact">Start a similar project</a>
+          </div>
+        </div>
+        <dl className="cs-facts">
+          {project.clientLabel && <div><dt>Client</dt><dd>{project.clientLabel}</dd></div>}
+          {project.projectType && <div><dt>Type</dt><dd>{project.projectType}</dd></div>}
+          {project.services?.length > 0 && <div><dt>Services</dt><dd>{project.services.join(', ')}</dd></div>}
+          {project.technologies?.length > 0 && <div><dt>Built with</dt><dd className="cs-chips">{project.technologies.map((item) => <span key={item}>{item}</span>)}</dd></div>}
+        </dl>
       </div>
     </header>
-    {project.coverImage && <img className="case-cover" src={project.coverImage} alt={project.coverAlt || ''} />}
-    {project.clientLabel && <p className="case-client">{project.clientLabel}</p>}
-    <div className="case-meta">{project.services?.length > 0 && <div><span>SERVICES</span><p>{project.services.join(' · ')}</p></div>}{project.technologies?.length > 0 && <div><span>TECHNOLOGY</span><p>{project.technologies.join(' · ')}</p></div>}</div>
-    {project.contentBlocks?.length ? <ProjectContentBlocks blocks={project.contentBlocks} /> : <div className="case-body">
-      {project.problem && <section><h2>The challenge</h2><p>{project.problem}</p></section>}
-      {project.approach && <section><h2>Approach</h2><p>{project.approach}</p></section>}
-      {project.decisions && <section><h2>Key decisions</h2><p>{project.decisions}</p></section>}
-      {project.deliverables && <section><h2>What was delivered</h2><p>{project.deliverables}</p></section>}
-      {project.outcome && <section><h2>Outcome</h2><p>{project.outcome}</p></section>}
+
+    {heroImage && <button type="button" className={`cs-cover${boardImage ? ' is-board' : ''}`} onClick={() => setViewer(0)} aria-label="View the project screens larger">
+      {!boardImage && <span className="cs-browser-bar" aria-hidden="true"><i /><i /><i /><span>{host || project.title}</span></span>}
+      <img src={heroImage} alt={project.coverAlt || ''} />
+      <span className="cs-zoom-hint" aria-hidden="true">Click to enlarge</span>
+    </button>}
+
+    {project.contentBlocks?.length ? <ProjectContentBlocks blocks={project.contentBlocks} /> : <div className="cs-body">
+      {sections.map(([title, text], index) => <section className="cs-section" key={title}><span className="cs-num">{String(index + 1).padStart(2, '0')}</span><div><h2>{title}</h2>{paragraphs(text).map((part, partIndex) => <p key={partIndex}>{part}</p>)}</div></section>)}
+      {deliverables.length > 0 && <section className="cs-section"><span className="cs-num">{String(sections.length + 1).padStart(2, '0')}</span><div><h2>Key features</h2><ul className="cs-checklist">{deliverables.map((item) => <li key={item}>{item}</li>)}</ul></div></section>}
+      {project.outcome && <section className="cs-section cs-outcome"><span className="cs-num">✦</span><div><h2>Outcome</h2>{paragraphs(project.outcome).map((part, partIndex) => <p key={partIndex}>{part}</p>)}</div></section>}
     </div>}
-    {project.gallery?.length > 0 && <div className="case-gallery">{project.gallery.map((src, index) => <img src={src} alt={`Project image ${index + 1}`} key={src} loading="lazy" />)}</div>}
-    <div className="case-links">{project.liveUrl && <a href={project.liveUrl} target="_blank" rel="noreferrer">Visit the project ↗</a>}{project.sourceUrl && <a href={project.sourceUrl} target="_blank" rel="noreferrer">View source code ↗</a>}{project.videoUrl && <a href={project.videoUrl} target="_blank" rel="noreferrer">Watch the project video ↗</a>}</div>
-    <JsonLd data={{ '@context': 'https://schema.org', '@type': 'CreativeWork', name: project.title, description: project.summary, ...(project.coverImage ? { image: absoluteUrl(project.coverImage) } : {}), ...(project.liveUrl ? { url: project.liveUrl } : {}), ...(project.technologies?.length ? { keywords: project.technologies.join(', ') } : {}) }} />
+
+    {project.gallery?.length > 0 && <section className="cs-gallery-wrap" aria-labelledby="cs-gallery-title">
+      <div className="cs-gallery-head"><h2 id="cs-gallery-title">{boardImage ? 'Screen by screen' : 'More screens'}</h2><p>Click any screen to view it full size.</p></div>
+      <div className="cs-gallery">{project.gallery.map((src, index) => <button type="button" className="cs-shot" key={src} onClick={() => setViewer(index + galleryOffset)} aria-label={`View screen ${index + 1} full size`}>
+        <img src={src} alt={`${project.title} screen ${index + 1}`} loading="lazy" onLoad={(event) => { const image = event.currentTarget; image.parentElement?.classList.toggle('is-portrait', image.naturalHeight > image.naturalWidth); }} />
+      </button>)}</div>
+    </section>}
+
+    <section className="cs-cta">
+      <div><h2>Have a project like this in mind?</h2><p>Tell me about your business and goals, and I’ll suggest the right next step.</p></div>
+      <div className="cs-actions">
+        <a className="cs-btn cs-btn-primary" href="/contact">Let’s talk {arrow}</a>
+        {project.liveUrl && <a className="cs-btn cs-btn-ghost" href={project.liveUrl} target="_blank" rel="noreferrer">Visit {host || 'live site'}</a>}
+        {project.sourceUrl && <a className="cs-btn cs-btn-ghost" href={project.sourceUrl} target="_blank" rel="noreferrer">Source code</a>}
+        {project.videoUrl && <a className="cs-btn cs-btn-ghost" href={project.videoUrl} target="_blank" rel="noreferrer">Watch video</a>}
+      </div>
+    </section>
+
+    {viewer >= 0 && images[viewer] && <div className="cs-viewer" role="dialog" aria-modal="true" aria-label="Image viewer" onClick={() => setViewer(-1)}>
+      <button type="button" className="cs-viewer-close" aria-label="Close image viewer" onClick={() => setViewer(-1)}>×</button>
+      {images.length > 1 && <button type="button" className="cs-viewer-nav is-prev" aria-label="Previous image" onClick={(event) => { event.stopPropagation(); setViewer((viewer - 1 + images.length) % images.length); }}>‹</button>}
+      <img src={images[viewer]} alt={viewer === 0 && project.coverImage ? project.coverAlt || '' : `${project.title} screen ${viewer}`} onClick={(event) => event.stopPropagation()} />
+      {images.length > 1 && <button type="button" className="cs-viewer-nav is-next" aria-label="Next image" onClick={(event) => { event.stopPropagation(); setViewer((viewer + 1) % images.length); }}>›</button>}
+      {images.length > 1 && <span className="cs-viewer-count">{viewer + 1} / {images.length}</span>}
+    </div>}
+    <PageSchema project={project} />
   </main>;
 }
 
 function BlogIndexPage() {
   const brand = useContext(BrandContext);
   const { data: loadedPosts, state } = useLivePublicData('/public/posts', 'error');
-  const articleTrackRef = useRef<HTMLDivElement>(null);
+  const libraryRef = useRef<HTMLElement>(null);
   const posts = Array.isArray(loadedPosts) ? loadedPosts : [];
   const [activeCategory, setActiveCategory] = useState('All');
   const [search, setSearch] = useState('');
-  const [canScrollArticlesBack, setCanScrollArticlesBack] = useState(false);
-  const [canScrollArticlesForward, setCanScrollArticlesForward] = useState(false);
   const categories = useMemo(() => ['All', ...new Set<string>(posts.flatMap((post) => Array.isArray(post.categories) ? post.categories : []))], [posts]);
   const filteredPosts = useMemo(() => {
     const query = search.trim().toLocaleLowerCase();
@@ -885,29 +1135,33 @@ function BlogIndexPage() {
   }, [posts, activeCategory, search]);
   const showFeatured = activeCategory === 'All' && !search.trim() && posts.length > 0;
   const visiblePosts = showFeatured ? filteredPosts.slice(1) : filteredPosts;
-  const syncArticleCarousel = useCallback(() => {
-    const track = articleTrackRef.current;
-    if (!track) return;
-    const maxScroll = track.scrollWidth - track.clientWidth;
-    setCanScrollArticlesBack(track.scrollLeft > 2);
-    setCanScrollArticlesForward(maxScroll > 2 && track.scrollLeft < maxScroll - 2);
-  }, []);
-  const moveArticleCarousel = (direction: number) => {
-    const track = articleTrackRef.current;
-    const firstCard = track?.firstElementChild as HTMLElement | null;
-    if (!track || !firstCard) return;
-    const gap = Number.parseFloat(getComputedStyle(track).columnGap) || 0;
-    track.scrollBy({ left: (firstCard.getBoundingClientRect().width + gap) * direction, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  // Twelve articles to a page, three to a row. The page number lives in the address (?page=2) so it can be shared.
+  const pageCount = Math.max(1, Math.ceil(visiblePosts.length / POSTS_PER_PAGE));
+  const [page, setPage] = useState(pageFromUrl);
+  const current = Math.min(page, pageCount);
+  const pagePosts = visiblePosts.slice((current - 1) * POSTS_PER_PAGE, current * POSTS_PER_PAGE);
+  const writePage = (target: number, push = true) => {
+    const url = new URL(window.location.href);
+    if (target === 1) url.searchParams.delete('page'); else url.searchParams.set('page', String(target));
+    const next = `${url.pathname}${url.search}${url.hash}`;
+    if (next === `${window.location.pathname}${window.location.search}${window.location.hash}`) return;
+    if (push) window.history.pushState(window.history.state, '', next); else window.history.replaceState(window.history.state, '', next);
   };
+  const goToPage = (next: number) => {
+    const target = Math.min(Math.max(1, next), pageCount);
+    if (target === current) return;
+    setPage(target); writePage(target);
+    libraryRef.current?.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
+  };
+  // Changing the topic or the search starts again from the first page.
+  const pickCategory = (category: string) => { setActiveCategory(category); setPage(1); writePage(1, false); };
+  const typeSearch = (value: string) => { setSearch(value); setPage(1); writePage(1, false); };
   useEffect(() => {
-    const track = articleTrackRef.current;
-    if (!track) return undefined;
-    track.scrollLeft = 0;
-    syncArticleCarousel();
-    window.addEventListener('resize', syncArticleCarousel);
-    return () => window.removeEventListener('resize', syncArticleCarousel);
-  }, [activeCategory, search, visiblePosts.length, syncArticleCarousel]);
-  usePageMeta('Journal', 'Practical notes on web design, frontend engineering, and WordPress.');
+    const onPop = () => setPage(pageFromUrl());
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, []);
+  useStaticPageMeta('/blog');
   return <main id="main" className="public-page writing-page blog-index-page">
     <header className="blog-journal-intro section-wrap">
       <div><p className="eyebrow">Read our blog</p><h1>Browse our <span>resources.</span></h1><p>Practical ideas on thoughtful design, dependable development, and building a stronger presence on the web.</p></div>
@@ -919,28 +1173,26 @@ function BlogIndexPage() {
           <div className="blog-featured-content"><span className="blog-featured-category">{posts[0].categories?.[0] || 'Field notes'}</span><h2 id="blog-featured-title">{posts[0].title}</h2><p>{posts[0].excerpt}</p><div className="blog-featured-byline"><span className="blog-author-mark">{(posts[0].author || brand.name).slice(0, 1).toUpperCase()}</span><span>{posts[0].author || brand.name}{posts[0].publishedAt && <> <i aria-hidden="true">·</i> {prettyDate(posts[0].publishedAt)}</>}</span><b aria-hidden="true">↗</b></div></div>
         </a>
       </section>}
-      <section className="section-wrap blog-library" aria-labelledby="blog-library-title">
+      <section className="section-wrap blog-library" aria-labelledby="blog-library-title" ref={libraryRef}>
         <div className="blog-library-heading"><div><p className="eyebrow">The journal</p><h2 id="blog-library-title">Browse all notes<span>.</span></h2></div><span className="blog-result-count">{filteredPosts.length} {filteredPosts.length === 1 ? 'article' : 'articles'}</span></div>
-        <div className="blog-library-tools"><div className="blog-category-list" role="group" aria-label="Filter articles by category">{categories.map((category) => <button type="button" className={activeCategory === category ? 'is-active' : ''} aria-pressed={activeCategory === category} onClick={() => setActiveCategory(category)} key={category}>{category}</button>)}</div><label className="blog-search"><span className="sr-only">Search articles</span><input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search the journal" /><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 4.2 4.2"/></svg></label></div>
-        {visiblePosts.length ? <div className={`journal-carousel${canScrollArticlesBack || canScrollArticlesForward ? ' is-scrollable' : ''}`} role="region" aria-label="Journal articles" aria-roledescription="carousel">
-          <div className="journal-post-grid" ref={articleTrackRef} onScroll={syncArticleCarousel} tabIndex={0} role="list" aria-label="Articles">
-            {visiblePosts.map((post, index) => <div className="journal-carousel-slide" role="listitem" key={post.id} aria-label={`${post.title}, ${index + 1} of ${visiblePosts.length}`}><JournalPostCard post={post} /></div>)}
+        <div className="blog-library-tools"><div className="blog-category-list" role="group" aria-label="Filter articles by category">{categories.map((category) => <button type="button" className={activeCategory === category ? 'is-active' : ''} aria-pressed={activeCategory === category} onClick={() => pickCategory(category)} key={category}>{category}</button>)}</div><label className="blog-search"><span className="sr-only">Search articles</span><input type="search" value={search} onChange={(event) => typeSearch(event.target.value)} placeholder="Search the journal" /><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 4.2 4.2"/></svg></label></div>
+        {visiblePosts.length ? <div className="journal-paged">
+          <div className="journal-paged-grid" role="list" aria-label="Articles">
+            {pagePosts.map((post) => <div className="journal-paged-item" role="listitem" key={post.id}><JournalPostCard post={post} /></div>)}
           </div>
-          <div className="journal-carousel-controls" aria-label="Article carousel controls">
-            <span>Swipe to explore</span>
-            <div><button type="button" onClick={() => moveArticleCarousel(-1)} disabled={!canScrollArticlesBack} aria-label="Previous articles">←</button><button type="button" onClick={() => moveArticleCarousel(1)} disabled={!canScrollArticlesForward} aria-label="Next articles">→</button></div>
-          </div>
-        </div> : showFeatured ? <p className="blog-featured-only">That’s the latest for now. New notes are on the way.</p> : <div className="blog-no-results"><span aria-hidden="true">/</span><h3>No matching articles</h3><p>Try another search or choose a different topic.</p><button type="button" onClick={() => { setActiveCategory('All'); setSearch(''); }}>Clear filters</button></div>}
+          {pageCount > 1 && <p className="journal-paged-note" aria-live="polite">Page {current} of {pageCount}</p>}
+          <ProjectsPagination page={current} pageCount={pageCount} onChange={goToPage} label="Blog pages" />
+        </div> : showFeatured ? <p className="blog-featured-only">That’s the latest for now. New notes are on the way.</p> : <div className="blog-no-results"><span aria-hidden="true">/</span><h3>No matching articles</h3><p>Try another search or choose a different topic.</p><button type="button" onClick={() => { pickCategory('All'); setSearch(''); }}>Clear filters</button></div>}
       </section>
     </> : <div className="section-wrap"><div className="blog-empty"><span className="empty-code-mark" aria-hidden="true">&lt;/&gt;</span><div><p className="eyebrow">Writing</p><h2>No articles yet.</h2><p>There are no published articles to read yet.</p><a className="text-link" href="/contact">Contact me <span aria-hidden="true">↗</span></a></div></div></div>}
-  </main>;
+  <PageSchema /></main>;
 }
 
 function BlogArticlePage({ slug, recentPosts = [] }) {
   const { data: post, state } = useLivePublicData(`/public/posts/${encodeURIComponent(slug)}`);
   const brand = useContext(BrandContext);
   const [shareStatus, setShareStatus] = useState('');
-  usePageMeta(state === 'missing' ? 'Page not found' : post?.seoTitle || post?.title || 'Article', state === 'missing' ? 'This article is unavailable.' : post?.seoDescription || post?.excerpt, post?.canonicalUrl, post?.socialImage || post?.coverImage, 'article');
+  usePageMeta(state === 'missing' ? 'Page not found' : post?.seoTitle || post?.title || 'Article', state === 'missing' ? 'This article is unavailable.' : plainSummary(post?.seoDescription || post?.excerpt), post?.canonicalUrl, post?.socialImage || post?.coverImage, 'article');
   if (state === 'loading') return <main id="main" className="public-page section-wrap"><p className="loading-line">Loading article…</p></main>;
   if (state === 'missing') return <NotFound />;
   const readingMinutes = Math.max(1, Math.ceil((post.bodyMarkdown || '').trim().split(/\s+/).filter(Boolean).length / 220));
@@ -1022,70 +1274,19 @@ function BlogArticlePage({ slug, recentPosts = [] }) {
     <ArticleComments slug={slug} />
     {post.tags?.length > 0 && <div className="article-tags"><span>Filed under</span>{post.tags.map((tag) => <span className="article-tag" key={tag}>{tag}</span>)}</div>}
     {relatedPosts.length > 0 && <aside className="related-articles"><div className="related-articles-heading"><p className="eyebrow">Keep reading</p><h2>More notes<span>.</span></h2></div>{relatedPosts.map((item) => <a href={`/blog/${encodeURIComponent(item.slug)}`} key={item.id}><span>{item.categories?.[0] || 'FIELD NOTES'}</span><strong>{item.title}</strong><i aria-hidden="true">↗</i></a>)}</aside>}
-    <JsonLd data={{ '@context': 'https://schema.org', '@type': 'BlogPosting', headline: post.title, description: post.excerpt, ...(post.author ? { author: { '@type': 'Person', name: post.author } } : {}), ...(post.publishedAt ? { datePublished: post.publishedAt } : {}), ...(post.coverImage ? { image: absoluteUrl(post.coverImage) } : {}), mainEntityOfPage: window.location.href.split('#')[0] }} />
+    <PageSchema post={post} />
   </main>;
 }
 
 function AboutPage({ content }) {
-  usePageMeta('About', content.profile?.bio || content.homepage?.aboutBody || 'About codecSTUDIO.');
+  useStaticPageMeta('/about');
   const profile = content.profile || {};
-  return <main id="main" className="public-page"><AboutSection content={content} compact /><div className="about-details section-wrap">{profile.role && <div><span>FOCUS</span><p>{profile.role}</p></div>}{profile.location && <div><span>LOCATION</span><p>{profile.location}</p></div>}{profile.resumeUrl && <div><span>RÉSUMÉ</span><p><a href={profile.resumeUrl} target="_blank" rel="noreferrer">View résumé ↗</a></p></div>}{profile.email && <div><span>CONTACT</span><p><a href={`mailto:${profile.email}`}>{profile.email} ↗</a></p></div>}</div><ServicesSection services={content.services} compact /></main>;
-}
-
-function ServicesPage({ content }) {
-  usePageMeta('Services', 'Web design, frontend engineering, WordPress development, and custom web development.');
-  const processSteps = content.homepage?.processSteps?.length ? content.homepage.processSteps : [
-    { title: 'Get clear on the goal', copy: 'We start with your audience, priorities, content, and what the website needs to make easier.' },
-    { title: 'Shape the experience', copy: 'Page structure and visual direction come together around the people who will use the site.' },
-    { title: 'Build it carefully', copy: 'The approved direction becomes a responsive site, with the right tools for its content and features.' },
-    { title: 'Prepare for launch', copy: 'We review the details, make final refinements, and get the site ready to meet its audience.' },
-  ];
-  const selectedProjects = (content.featuredProjects?.length ? content.featuredProjects : content.projects || []).slice(0, 2);
-  return <main id="main" className="public-page services-page">
-    <section className="services-page-intro" aria-labelledby="services-page-title">
-      <div className="services-page-intro-inner section-wrap">
-        <div className="services-page-intro-copy">
-          <p className="eyebrow">SERVICES / DESIGN &amp; DEVELOPMENT</p>
-          <h1 id="services-page-title">From first sketch<br />to custom build<span>.</span></h1>
-          <p>Design, frontend engineering, WordPress, and custom development—brought together around what your website actually needs.</p>
-        </div>
-        <aside className="services-page-note" aria-label="How the services come together">
-          <p className="eyebrow">DESIGN · BUILD · GROW</p>
-          <p>Clear thinking and careful engineering for your next step online.</p>
-          <span><strong>{String(content.services?.length || 0).padStart(2, '0')}</strong> focused services</span>
-        </aside>
-      </div>
-    </section>
-    <ServicesSection services={content.services} compact />
-    <section className="services-process-section" aria-labelledby="services-process-title">
-      <div className="section-wrap services-process-inner">
-        <header className="services-process-heading">
-          <p className="eyebrow">A considered process</p>
-          <h2 id="services-process-title">Clear steps. Better decisions<span>.</span></h2>
-          <p>Good websites come from asking the right questions, making the work visible, and checking the details at every stage.</p>
-        </header>
-        <ol className="services-process-list">
-          {processSteps.slice(0, 4).map((step, index) => <li key={`${step.title}-${index}`}>
-            <span className="services-process-number">{String(index + 1).padStart(2, '0')}</span>
-            <div><h3>{step.title}</h3><p>{step.copy}</p></div>
-            <span className="services-process-arrow" aria-hidden="true">↗</span>
-          </li>)}
-        </ol>
-      </div>
-    </section>
-    {selectedProjects.length > 0 && <ProjectsSection projects={selectedProjects} className="services-featured-work" />}
-    <section className="services-page-closing" aria-labelledby="services-closing-title">
-      <div className="section-wrap services-page-closing-inner">
-        <div><p className="eyebrow">Have a project in mind?</p><h2 id="services-closing-title">Let’s work out what your website needs<span>.</span></h2><p>Share the goal, the rough idea, or the problem you want to solve. We can find a practical next step together.</p></div>
-        <SharedActionButton href="/contact" label="Tell me about your project" iconClassName="project-button-arrow-diagonal" />
-      </div>
-    </section>
-  </main>;
+  return <main id="main" className="public-page"><h1 className="sr-only">{staticPageMeta('/about', content)?.title || 'About'}</h1><AboutSection content={content} compact /><PageSchema /><div className="about-details section-wrap">{profile.role && <div><span>FOCUS</span><p>{profile.role}</p></div>}{profile.location && <div><span>LOCATION</span><p>{profile.location}</p></div>}{profile.resumeUrl && <div><span>RÉSUMÉ</span><p><a href={profile.resumeUrl} target="_blank" rel="noreferrer">View résumé ↗</a></p></div>}{profile.email && <div><span>CONTACT</span><p><a href={`mailto:${profile.email}`}>{profile.email} ↗</a></p></div>}</div><ServicesSection services={content.services} compact /></main>;
 }
 
 function PrivacyPage() {
   const { data: notice, state } = useLivePublicData('/public/privacy');
-  usePageMeta(notice?.title || 'Privacy notice', 'How project enquiries and assistant questions are handled.');
+  usePageMeta(notice?.title || 'Privacy notice', 'How this site collects, uses and stores the details you send through project enquiries and the site assistant.');
   const body = notice?.body || (state === 'loading' ? 'Loading…' : 'Privacy details are not currently available.');
   return <main id="main" className="public-page section-wrap policy-page"><p className="eyebrow">SITE INFORMATION</p><h1>{notice?.title || 'Privacy notice'}</h1>{body.split(/\n\n+/).map((paragraph, index) => <p key={index}>{paragraph}</p>)}</main>;
 }
@@ -1108,7 +1309,7 @@ function ChatGlyph({ close = false }) {
     : <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11.5a7.5 7.5 0 0 1-7.5 7.5H7l-3 2v-9.5a7.5 7.5 0 0 1 7.5-7.5h1A7.5 7.5 0 0 1 20 11.5Z" /><path d="M8.5 10.5h7m-7 3h5" /></svg>;
 }
 
-type ChatMessage = { role: 'visitor' | 'assistant' | 'system'; text: string; sender?: 'bot' | 'operator' | 'system'; sequence?: number; streaming?: boolean; link?: string; linkLabel?: string };
+type ChatMessage = { role: 'visitor' | 'assistant' | 'system'; text: string; sender?: 'bot' | 'operator' | 'system'; sequence?: number; streaming?: boolean; suggestions?: string[]; link?: string; linkLabel?: string };
 type ChatConversation = { id: string; title: string; createdAt: number; updatedAt: number; endedAt?: number; mode?: 'bot' | 'waiting' | 'human'; messages: ChatMessage[] };
 type ChatContact = { name: string; email: string };
 const chatHistoryKey = 'codecstudio-chat-history-v1';
@@ -1119,7 +1320,7 @@ function loadChatTokens(): Record<string, string> {
   try {
     const saved = JSON.parse(window.localStorage.getItem(chatTokensKey) || window.sessionStorage.getItem(chatTokensKey) || '{}');
     if (!saved || typeof saved !== 'object' || Array.isArray(saved)) return {};
-    const valid = Object.fromEntries(Object.entries(saved).filter(([id, token]) => /^[0-9a-f-]{36}$/i.test(id) && typeof token === 'string' && token.length >= 40));
+    const valid = Object.fromEntries(Object.entries(saved).filter(([id, token]) => /^[0-9a-f-]{36}$/i.test(id) && typeof token === 'string' && token.length >= 40)) as Record<string, string>;
     if (Object.keys(valid).length) window.localStorage.setItem(chatTokensKey, JSON.stringify(valid));
     return valid;
   } catch { return {}; }
@@ -1135,19 +1336,32 @@ function loadChatContact(): ChatContact | null {
   return null;
 }
 
-function chunkChatReply(reply: string, targetLength = 34): string[] {
+// Splits a reply into small pieces and gives each one a pause, so it appears at the
+// pace of someone typing: a word or two at a time, with a breath after commas, a
+// longer one after sentences and new lines, and slight randomness throughout.
+function paceChatReply(reply: string): { chunk: string; delay: number }[] {
   const words = reply.match(/\S+\s*/g) || [reply];
-  const chunks: string[] = [];
-  let chunk = '';
-  for (const word of words) {
-    chunk += word;
-    if (chunk.length >= targetLength || /[.!?…]["')\]]*\s*$/.test(word)) {
-      chunks.push(chunk);
-      chunk = '';
-    }
+  const steps: { chunk: string; delay: number }[] = [];
+  for (let index = 0; index < words.length; index += 1) {
+    let chunk = words[index];
+    // Short words sometimes arrive together with the next one, as they do when typed quickly.
+    if (chunk.trim().length <= 3 && !/[.!?…,;:\n]/.test(chunk) && index + 1 < words.length && Math.random() < 0.55) { index += 1; chunk += words[index]; }
+    const letters = chunk.trim().length;
+    let delay = 46 + Math.min(letters, 14) * 5 + Math.random() * 42;
+    if (/\n\s*$/.test(chunk)) delay += 300 + Math.random() * 180;
+    else if (/[.!?…]["')\]]*\s*$/.test(chunk)) delay += 250 + Math.random() * 170;
+    else if (/[,;:]\s*$/.test(chunk)) delay += 95 + Math.random() * 70;
+    steps.push({ chunk, delay });
   }
-  if (chunk) chunks.push(chunk);
-  return chunks;
+  // Long answers speed up a little so nobody waits more than about ten seconds.
+  const total = steps.reduce((sum, step) => sum + step.delay, 0);
+  const scale = total > 10000 ? Math.max(0.4, 10000 / total) : 1;
+  return scale === 1 ? steps : steps.map((step) => ({ ...step, delay: step.delay * scale }));
+}
+
+// How long the typing dots show before a reply starts: longer for longer answers.
+function chatThinkTime(answer: string): number {
+  return 850 + Math.min(1500, answer.length * 3.2) + Math.random() * 450;
 }
 
 function loadChatHistory(): ChatConversation[] {
@@ -1168,6 +1382,7 @@ function loadChatHistory(): ChatConversation[] {
         ...(Number.isInteger(message.sequence) ? { sequence: message.sequence } : {}),
         ...(typeof message.link === 'string' ? { link: message.link } : {}),
         ...(typeof message.linkLabel === 'string' ? { linkLabel: message.linkLabel } : {}),
+        ...(Array.isArray(message.suggestions) ? { suggestions: message.suggestions.filter((item) => typeof item === 'string').slice(0, 3) } : {}),
       })),
     }));
   } catch { return []; }
@@ -1182,10 +1397,13 @@ function mapServerChatMessage(message): ChatMessage {
     sequence: Number(message.sequence) || 0,
     ...(message.link ? { link: message.link } : {}),
     ...(message.linkLabel ? { linkLabel: message.linkLabel } : {}),
+    ...(Array.isArray(message.suggestions) && message.suggestions.length ? { suggestions: message.suggestions.filter((item) => typeof item === 'string').slice(0, 3) } : {}),
   };
 }
 
 function ChatWidget({ content }) {
+  const { process: chatProcess, run: runChatProcess } = useProcess();
+  const [contactErrors, setContactErrors] = useState({ name: '', email: '', suggestion: '' });
   const enabled = content.chatbot?.enabled;
   const [open, setOpen] = useState(false);
   const [view, setView] = useState<'home' | 'messages' | 'help' | 'contact'>('home');
@@ -1225,6 +1443,42 @@ function ChatWidget({ content }) {
   const filteredHelp = quickQuestions.filter((faq) => `${faq.question} ${faq.answer}`.toLowerCase().includes(helpSearch.trim().toLowerCase()));
   useEffect(() => { if (open && view === 'messages' && selectedConversation && !selectedConversation.endedAt) inputRef.current?.focus(); }, [open, view, selectedId]);
   useEffect(() => { if (logRef.current) logRef.current.scrollTop = logRef.current.scrollHeight; }, [messages, busy, view]);
+
+  // Phones: size the chat to the visible area so the keyboard never pushes it off screen,
+  // and stop the page behind from scrolling while the chat is open.
+  useEffect(() => {
+    if (!open) return undefined;
+    const root = document.documentElement;
+    const small = window.matchMedia('(max-width: 640px)');
+    const viewport = window.visualViewport;
+    let frame = 0;
+    const update = () => {
+      frame = 0;
+      if (!small.matches) { root.classList.remove('chat-sheet-open'); return; }
+      root.classList.add('chat-sheet-open');
+      root.style.setProperty('--chat-vh', `${Math.round(viewport ? viewport.height : window.innerHeight)}px`);
+      root.style.setProperty('--chat-vt', `${Math.round(viewport ? viewport.offsetTop : 0)}px`);
+      // The on-screen keyboard shrinks the visual viewport; give the conversation the room.
+      root.classList.toggle('chat-keyboard-open', Boolean(viewport && viewport.height < window.innerHeight - 120));
+      if (logRef.current) logRef.current.scrollTop = logRef.current.scrollHeight;
+    };
+    const schedule = () => { if (!frame) frame = window.requestAnimationFrame(update); };
+    update();
+    viewport?.addEventListener('resize', schedule);
+    viewport?.addEventListener('scroll', schedule);
+    window.addEventListener('resize', schedule);
+    small.addEventListener?.('change', schedule);
+    return () => {
+      viewport?.removeEventListener('resize', schedule);
+      viewport?.removeEventListener('scroll', schedule);
+      window.removeEventListener('resize', schedule);
+      small.removeEventListener?.('change', schedule);
+      if (frame) window.cancelAnimationFrame(frame);
+      root.classList.remove('chat-sheet-open', 'chat-keyboard-open');
+      root.style.removeProperty('--chat-vh');
+      root.style.removeProperty('--chat-vt');
+    };
+  }, [open]);
   useEffect(() => { if (confirmEnd) cancelEndRef.current?.focus(); }, [confirmEnd]);
   useEffect(() => { if (historyDeleteTarget) cancelHistoryDeleteRef.current?.focus(); }, [historyDeleteTarget]);
   useEffect(() => () => {
@@ -1323,10 +1577,24 @@ function ChatWidget({ content }) {
     setView('messages');
   }
 
-  function submitChatContact(event) {
+  async function submitChatContact(event) {
     event.preventDefault();
-    const nextContact = { name: contactName.trim(), email: contactEmail.trim().toLowerCase() };
-    if (!nextContact.name || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(nextContact.email)) return;
+    if (chatProcess.open) return;
+    const nextContact = { name: contactName.trim().replace(/\s+/g, ' '), email: contactEmail.trim().toLowerCase() };
+    const nameError = checkName(nextContact.name);
+    const emailCheck = checkEmail(nextContact.email);
+    setContactErrors({ name: nameError, email: emailCheck.error, suggestion: emailCheck.suggestion || '' });
+    if (nameError || emailCheck.error) {
+      (event.currentTarget as HTMLFormElement).classList.remove('shake'); void (event.currentTarget as HTMLFormElement).offsetWidth; (event.currentTarget as HTMLFormElement).classList.add('shake');
+      return;
+    }
+    const firstName = nextContact.name.split(' ')[0];
+    try {
+      await runChatProcess({
+        title: 'Starting your chat', steps: ['Checking your details', 'Securing your conversation', 'Connecting you to the assistant'],
+        successTitle: `You’re all set, ${firstName}!`, stepMs: 480, successMs: 700, task: async () => true,
+      });
+    } catch { return; }
     contactRef.current = nextContact;
     setContact(nextContact);
     try { window.sessionStorage.setItem(chatContactKey, JSON.stringify(nextContact)); } catch { /* Keep contact in memory for this page session. */ }
@@ -1454,10 +1722,11 @@ function ChatWidget({ content }) {
       if (response.conversationToken) setChatTokens((current) => ({ ...current, [id]: response.conversationToken }));
       if (response.mode) setConversations((current) => current.map((item) => item.id === id ? { ...item, mode: response.mode } : item));
       chatSequenceRef.current[id] = Number(response.lastSequence) || 0;
-      const remainingThinkTime = Math.max(0, 650 - (window.performance.now() - requestStarted));
+      const answer = String(response.answer || 'I could not find an answer in the published site information. Please try another question or get in touch.');
+      const calmMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      const remainingThinkTime = Math.max(calmMotion ? 0 : 450, (calmMotion ? 650 : chatThinkTime(answer)) - (window.performance.now() - requestStarted));
       if (remainingThinkTime) await new Promise((resolve) => window.setTimeout(resolve, remainingThinkTime));
       if (responseGeneration !== responseGenerationRef.current) return;
-      const answer = String(response.answer || 'I could not find an answer in the published site information. Please try another question or get in touch.');
       const replyRole = response.sender === 'system' ? 'system' : 'assistant';
       const reply: ChatMessage = {
         role: replyRole,
@@ -1466,19 +1735,19 @@ function ChatWidget({ content }) {
         streaming: true,
         link: response.link || (response.handoff ? response.contactUrl : ''),
         linkLabel: response.linkLabel || (response.handoff ? 'Continue to contact' : 'More information'),
+        suggestions: Array.isArray(response.suggestions) ? response.suggestions.filter((item) => typeof item === 'string').slice(0, 3) : [],
       };
-      const chunks = chunkChatReply(answer);
-      const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-      if (reducedMotion || replyRole === 'system') {
+      const steps = paceChatReply(answer);
+      if (calmMotion || replyRole === 'system') {
         setConversations((current) => current.map((item) => item.id === id ? { ...item, messages: [...item.messages, { ...reply, text: answer, streaming: false }], updatedAt: Date.now() } : item));
       } else {
       setConversations((current) => current.map((item) => item.id === id ? { ...item, messages: [...item.messages, reply] } : item));
-      for (let index = 0; index < chunks.length; index += 1) {
+      for (let index = 0; index < steps.length; index += 1) {
         if (responseGeneration !== responseGenerationRef.current) return;
-        const chunk = chunks[index];
-        const sentenceEnd = /[.!?…]["')\]]*\s*$/.test(chunk);
-        const delay = Math.min(72, 34 + chunk.length * 0.55) + (sentenceEnd ? 115 : 0);
-        await new Promise((resolve) => window.setTimeout(resolve, delay));
+        const { chunk } = steps[index];
+        // The pause belongs to the piece just shown, so the first word appears at once.
+        const delay = index === 0 ? 0 : steps[index - 1].delay;
+        if (delay) await new Promise((resolve) => window.setTimeout(resolve, delay));
         if (responseGeneration !== responseGenerationRef.current) return;
         setConversations((current) => current.map((item) => {
           if (item.id !== id) return item;
@@ -1518,6 +1787,7 @@ function ChatWidget({ content }) {
   return (
     <div className="chat-widget">
       {open && <section className="chat-panel" id="site-assistant" role="dialog" aria-modal="false" aria-labelledby="chat-title">
+        <ProcessOverlay process={chatProcess} tone={siteTone()} contained />
         <header className="chat-panel-header">
           <div className="chat-header-identity"><Brand name={content.profile?.brandName || 'codecSTUDIO'} chat /><span className="chat-header-status"><i aria-hidden="true" /><strong>Online</strong><b aria-hidden="true">·</b><span>{selectedConversation?.mode === 'waiting' ? 'Emmanuel will reply here' : selectedConversation?.mode === 'human' ? 'You’re chatting with Emmanuel' : 'Typically replies in seconds'}</span></span></div>
           <div className="chat-header-actions">
@@ -1559,24 +1829,31 @@ function ChatWidget({ content }) {
           </div>}
           {messages.map((message, index) => <div className={`chat-message-row ${message.role}`} key={`${message.sequence || index}-${message.role}`}>
             {message.role === 'assistant' && <span className="chat-message-avatar" aria-hidden="true"><ChatGlyph /></span>}
-            <div className={`chat-message ${message.role}`}>{message.sender === 'operator' && <strong className="chat-message-sender">Emmanuel</strong>}<p>{message.text}{message.streaming && <span className="chat-caret" aria-hidden="true" />}</p>{message.link && !message.streaming && <a href={message.link}>{message.linkLabel} ↗</a>}</div>
+            <div className={`chat-message ${message.role}`}>{message.sender === 'operator' && <strong className="chat-message-sender">Emmanuel</strong>}{message.role === 'assistant' ? <ChatRichText text={message.text} streaming={message.streaming} /> : <p>{message.text}{message.streaming && <span className="chat-caret" aria-hidden="true" />}</p>}{message.link && !message.streaming && <a className="chat-message-link" href={message.link}>{message.linkLabel} <span aria-hidden="true">↗</span></a>}</div>
           </div>)}
+          {(() => {
+            const last = messages[messages.length - 1];
+            if (!last || last.role !== 'assistant' || last.streaming || busy || !last.suggestions?.length || selectedConversation?.endedAt || selectedConversation?.mode === 'waiting' || selectedConversation?.mode === 'human') return null;
+            return <div className="chat-suggestions" aria-label="Suggested follow-up questions">{last.suggestions.map((item) => <button key={item} type="button" onClick={() => send(item)}>{item}</button>)}</div>;
+          })()}
           {busy && !messages[messages.length - 1]?.streaming && <div className="chat-typing" role="status"><span className="chat-message-avatar" aria-hidden="true"><ChatGlyph /></span><span className="chat-typing-bubble"><i /><i /><i /><span className="sr-only">Preparing a reply</span></span></div>}
         </div>
           {selectedConversation.endedAt ? <div className="chat-ended"><span>This conversation has ended.</span><button type="button" onClick={startConversation}>Start a new chat →</button></div> : <form className="chat-form" onSubmit={(event) => { event.preventDefault(); send(); }}>
             <label className="sr-only" htmlFor="chat-question">Your question</label>
-            <input id="chat-question" ref={inputRef} maxLength={800} value={question} onChange={(event) => setQuestion(event.target.value)} placeholder="Write a message…" />
+            <input id="chat-question" ref={inputRef} maxLength={800} value={question} onChange={(event) => setQuestion(event.target.value)} placeholder="Ask me anything about the site…" autoComplete="off" enterKeyHint="send" />
             <button type="submit" disabled={busy || !question.trim()} aria-label="Send message"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h15m-6-6 6 6-6 6" /></svg></button>
           </form>}
         </>}
 
         {view === 'contact' && <div className="chat-contact-screen">
-          <div className="chat-contact-heading"><span className="chat-contact-mark" aria-hidden="true"><ChatGlyph /></span><p>BEFORE WE CHAT</p><h3>A quick introduction</h3><span>Share your name and email so I can make this conversation more personal.</span>{content.chatbot?.aiPowered && <small className="chat-ai-disclosure">AI replies may send your messages and recent context to OpenAI. The name and email fields above are not included.</small>}</div>
-          <form className="chat-contact-form" onSubmit={submitChatContact}>
+          <div className="chat-contact-heading"><p>BEFORE WE CHAT</p><h3>A quick introduction</h3><span>Share your name and email so I can make this conversation more personal.</span>{content.chatbot?.aiPowered && <small className="chat-ai-disclosure">AI replies may send your messages and recent context to OpenAI. The name and email fields above are not included.</small>}</div>
+          <form className="chat-contact-form" onSubmit={submitChatContact} noValidate>
             <label htmlFor="chat-contact-name">Your name</label>
-            <input id="chat-contact-name" name="name" type="text" autoComplete="name" minLength={2} maxLength={120} required autoFocus value={contactName} onChange={(event) => setContactName(event.target.value)} placeholder="Emmanuel" />
+            <input id="chat-contact-name" className={contactErrors.name ? 'has-field-error' : ''} aria-invalid={Boolean(contactErrors.name)} aria-describedby={contactErrors.name ? 'chat-name-error' : undefined} name="name" type="text" autoComplete="name" minLength={2} maxLength={120} required autoFocus value={contactName} onChange={(event) => { setContactName(event.target.value); if (contactErrors.name) setContactErrors((current) => ({ ...current, name: '' })); }} placeholder="e.g. Jane Doe" />
+            {contactErrors.name && <p className="field-error" id="chat-name-error" role="alert">{contactErrors.name}</p>}
             <label htmlFor="chat-contact-email">Email address</label>
-            <input id="chat-contact-email" name="email" type="email" autoComplete="email" maxLength={254} required value={contactEmail} onChange={(event) => setContactEmail(event.target.value)} placeholder="you@example.com" />
+            <input id="chat-contact-email" className={contactErrors.email ? 'has-field-error' : ''} aria-invalid={Boolean(contactErrors.email)} aria-describedby={contactErrors.email ? 'chat-email-error' : undefined} name="email" type="email" autoComplete="email" maxLength={254} required value={contactEmail} onChange={(event) => { setContactEmail(event.target.value); if (contactErrors.email) setContactErrors((current) => ({ ...current, email: '', suggestion: '' })); }} placeholder="you@example.com" />
+            {contactErrors.email && <p className="field-error" id="chat-email-error" role="alert">{contactErrors.suggestion ? <>Did you mean <button type="button" onClick={() => { setContactEmail(contactErrors.suggestion); setContactErrors((current) => ({ ...current, email: '', suggestion: '' })); }}>{contactErrors.suggestion}</button>?</> : contactErrors.email}</p>}
             <p>When you send your first message, your name, email, and conversation are stored in this site’s database so Emmanuel can follow up. You can delete saved conversations from Messages.</p>
             <button type="submit">{pendingHumanRequest ? 'Request a reply' : 'Start conversation'} <span aria-hidden="true">→</span></button>
           </form>
@@ -1634,29 +1911,23 @@ function ScrollToTopButton() {
 }
 
 function PublicHome({ content }) {
-  usePageMeta(content.seo?.title || 'Web Design, Development & WordPress', content.seo?.description || content.homepage?.description, content.seo?.canonicalUrl);
-  const schema = {
-    '@context': 'https://schema.org',
-    '@type': content.profile?.ownerName ? 'Person' : 'WebSite',
-    name: content.profile?.ownerName || content.profile?.brandName || 'codecSTUDIO',
-    description: content.seo?.description || content.homepage?.description,
-    ...(content.profile?.email ? { email: content.profile.email } : {}),
-    ...(content.seo?.canonicalUrl ? { url: content.seo.canonicalUrl } : {}),
-    ...(content.profile?.socials?.length ? { sameAs: content.profile.socials.map((item) => item.url).filter(Boolean) } : {}),
-  };
+  const meta = staticPageMeta('/', content);
+  usePageMeta(meta.title, meta.description);
+  // Homepage shows the three most recently published projects, so new work appears automatically.
+  // Featured projects are pinned to the homepage in their set order; newest work fills any spare places.
+  const pinned = (content.projects || []).filter((project) => project.featured).sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
+  const homeProjects = [...pinned, ...newestProjectsFirst(content.projects).filter((project) => !project.featured)].slice(0, 3);
   return <main id="main">
     <Hero content={content} />
     <AboutSection content={content} />
     <ServicesSection services={content.services} />
-    <ProjectsSection projects={content.featuredProjects} />
+    <ProjectsSection projects={homeProjects} />
     <ResumeSection content={content} />
-    <PartnerSection projects={content.projects || []} />
     <TestimonialsSection testimonials={content.testimonials} />
     <PricingSection services={content.services || []} />
     <FaqSection faqs={content.chatbot?.enabled ? content.chatbot.faqs || [] : []} />
-    <ContactBlock content={content} />
     <RecentWriting posts={content.recentPosts} />
-    <JsonLd data={schema} />
+    <PageSchema />
   </main>;
 }
 
@@ -1664,13 +1935,18 @@ function LoadError({ message, retry = null }: { message: string; retry?: (() => 
   return <main className="app-loading"><div className="loading-mark"><span className="code-mark">&lt;/&gt;</span></div><p>{message}</p>{retry && <SharedActionButton type="button" onClick={retry} label="Try again" icon={<svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.34-5.66M20 4v6h-6" /></svg>} />}</main>;
 }
 
+// New key: the old one saved "light" for every past visit (it was the old
+// default), so reading it would keep those visitors out of the dark default.
+const themeStorageKey = 'portfolio-theme-v2';
+
 export default function App() {
   const [content, setContent] = useState(null);
   const [state, setState] = useState('loading');
   const [reload, setReload] = useState(0);
   const [theme, setTheme] = useState(() => {
-    try { return window.localStorage.getItem('portfolio-theme') === 'dark' ? 'dark' : 'light'; }
-    catch { return 'light'; }
+    // Dark is the default; light only when the visitor has picked it.
+    try { return window.localStorage.getItem(themeStorageKey) === 'light' ? 'light' : 'dark'; }
+    catch { return 'dark'; }
   });
   const rawPathname = window.location.pathname.replace(/\/$/, '') || '/';
   let pathname = rawPathname;
@@ -1679,11 +1955,13 @@ export default function App() {
   const brandContext = useMemo(() => ({
     name: content?.profile?.brandName || 'codecSTUDIO',
     socialImage: content?.seo?.socialImage || '',
+    baseUrl: siteOrigin(content?.seo?.canonicalUrl),
+    content: content || {},
   }), [content]);
 
   useEffect(() => {
     document.documentElement.style.colorScheme = theme;
-    try { window.localStorage.setItem('portfolio-theme', theme); }
+    try { window.localStorage.setItem(themeStorageKey, theme); }
     catch { /* Keep the selected theme for this session if storage is unavailable. */ }
   }, [theme]);
 
@@ -1730,8 +2008,20 @@ export default function App() {
     if (target) window.requestAnimationFrame(() => target.scrollIntoView({ block: 'start' }));
   }, [state, pathname]);
 
-  if (state === 'loading') return <div className="portfolio-app" data-theme={theme}><LoadError message="Loading the portfolio…" /></div>;
-  if (state === 'error') return <div className="portfolio-app" data-theme={theme}><LoadError message="The portfolio could not connect to its content service." retry={() => { setState('loading'); setReload((value) => value + 1); }} /></div>;
+  useScrollReveal(`${pathname}|${state}`);
+  useScrollProgress();
+  useSiteInteractions(`${pathname}|${state}`);
+
+  // The standalone services page was retired; send old links to the homepage section.
+  useEffect(() => { if (pathname === '/services') window.location.replace('/#services'); }, [pathname]);
+  // The contact form used to sit on the homepage: old links to it now lead to the contact page.
+  useEffect(() => { if (pathname === '/' && window.location.hash === '#contact') window.location.replace('/contact'); }, [pathname]);
+  if (pathname === '/services') return null;
+
+  // The homepage opens behind a preloader. It sits beside the page (not inside it) so it survives the page being swapped in.
+  const preloader = pathname === '/' ? <HomePreloader key="preloader" ready={state !== 'loading'} theme={theme} /> : null;
+  if (state === 'loading') return <><div className="portfolio-app" data-theme={theme}>{!preloader && <LoadError message="Loading the portfolio…" />}</div>{preloader}</>;
+  if (state === 'error') return <><div className="portfolio-app" data-theme={theme}><LoadError message="The portfolio could not connect to its content service." retry={() => { setState('loading'); setReload((value) => value + 1); }} /></div>{preloader}</>;
 
   const projectMatch = pathname.match(/^\/projects\/([^/]+)$/);
   const articleMatch = pathname.match(/^\/blog\/([^/]+)$/);
@@ -1739,14 +2029,14 @@ export default function App() {
   if (pathname === '/') page = <PublicHome content={content} />;
   else if (pathname === '/projects') page = <ProjectsPage content={content} />;
   else if (projectMatch) page = <ProjectDetailPage slug={projectMatch[1]} />;
-  else if (pathname === '/services') page = <ServicesPage content={content} />;
   else if (pathname === '/about') page = <AboutPage content={content} />;
   else if (pathname === '/blog') page = <BlogIndexPage />;
   else if (articleMatch) page = <BlogArticlePage slug={articleMatch[1]} recentPosts={content.recentPosts || []} />;
   else if (pathname === '/contact') page = <ContactPage content={content} />;
+  else if (pathname === '/book') page = <BookingRoute theme={theme} />;
   else if (pathname === '/privacy') page = <PrivacyPage />;
   else if (pathname === '/terms') page = <TermsPage />;
   else page = <NotFound />;
 
-  return <BrandContext.Provider value={brandContext}><div className="portfolio-app" data-theme={theme}><a className="skip-link" href="#main">Skip to content</a><Header content={content} pathname={pathname} theme={theme} onToggleTheme={() => setTheme((current) => current === 'dark' ? 'light' : 'dark')} />{page}<Footer content={content} /><ScrollToTopButton /><ChatWidget content={content} /></div></BrandContext.Provider>;
+  return <><BrandContext.Provider value={brandContext}><div className="portfolio-app" data-theme={theme}><div className="scroll-progress" aria-hidden="true" /><a className="skip-link" href="#main">Skip to content</a><Header content={content} pathname={pathname} theme={theme} onToggleTheme={() => setTheme((current) => current === 'dark' ? 'light' : 'dark')} />{page}<Footer content={content} /><ScrollToTopButton /><ChatWidget content={content} /></div></BrandContext.Provider>{preloader}</>;
 }

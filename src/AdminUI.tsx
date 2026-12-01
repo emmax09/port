@@ -1,5 +1,24 @@
+import { Component } from 'react';
+import type { ReactNode } from 'react';
+import { useEffect, useRef, useState } from 'react';
 export function AdminSpinner({ label = 'Loading', size = 'small', className = '' }) {
   return <span className={`admin-spinner is-${size} ${className}`.trim()} role="status" aria-label={label} />;
+}
+
+const MIN_BUSY_MS = 550;
+
+// Keeps a busy state visible for a moment so very fast actions still show feedback.
+function useMinimumBusy(loading: boolean) {
+  const [shown, setShown] = useState(loading);
+  const startedAt = useRef(0);
+  useEffect(() => {
+    if (loading) { startedAt.current = Date.now(); setShown(true); return undefined; }
+    const remaining = MIN_BUSY_MS - (Date.now() - startedAt.current);
+    if (remaining <= 0) { setShown(false); return undefined; }
+    const timer = window.setTimeout(() => setShown(false), remaining);
+    return () => window.clearTimeout(timer);
+  }, [loading]);
+  return loading || shown;
 }
 
 export function AdminActionButton({
@@ -10,8 +29,9 @@ export function AdminActionButton({
   className = '',
   ...props
 }) {
-  return <button {...props} className={className} disabled={disabled || loading} aria-busy={loading || undefined}>
-    {loading ? <><AdminSpinner label={loadingLabel} size="button" /><span>{loadingLabel}</span></> : children}
+  const busy = useMinimumBusy(Boolean(loading));
+  return <button {...props} className={`${className}${busy ? ' is-busy' : ''}`} disabled={disabled || busy} aria-busy={busy || undefined}>
+    {busy ? <><AdminSpinner label={loadingLabel} size="button" /><span>{loadingLabel}</span></> : children}
   </button>;
 }
 
@@ -28,4 +48,19 @@ export function AdminLoadingState({ label = 'Loading content', variant = 'rows',
       </div>)}
     </div>
   </div>;
+}
+
+
+/**
+ * Keeps one broken screen from blanking the whole admin. If a section fails to
+ * draw, the rest of the admin stays usable and the section offers to reload.
+ */
+export class AdminSectionBoundary extends Component<{ children: ReactNode; name?: string }, { failed: boolean }> {
+  state = { failed: false };
+  static getDerivedStateFromError() { return { failed: true }; }
+  componentDidCatch(error: unknown) { console.error('Admin section failed to render:', error); }
+  render() {
+    if (!this.state.failed) return this.props.children;
+    return <section className="admin-section"><div className="admin-editor admin-empty-panel" role="alert"><p><strong>This screen ran into a problem and couldn’t be shown.</strong></p><p>The rest of the admin still works. Try again, or open another section from the menu.</p><p><button type="button" className="admin-primary" onClick={() => this.setState({ failed: false })}>Try again</button></p></div></section>;
+  }
 }

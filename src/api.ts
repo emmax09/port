@@ -31,5 +31,9 @@ export function prettyDate(value: string | number | Date | null | undefined, opt
   if (!value) return '';
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return '';
-  return new Intl.DateTimeFormat(undefined, { year: 'numeric', month: 'long', day: 'numeric', ...options }).format(date);
+  // The preset styles (dateStyle, timeStyle) cannot be combined with the individual
+  // year, month and day settings: mixing them throws. So the defaults step aside for them.
+  const preset = 'dateStyle' in options || 'timeStyle' in options;
+  try { return new Intl.DateTimeFormat(undefined, preset ? options : { year: 'numeric', month: 'long', day: 'numeric', ...options }).format(date); }
+  catch { return date.toLocaleDateString(); }
 }

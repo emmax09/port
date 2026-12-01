@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 669 180" preserveAspectRatio="none">
+  <!-- Hover state of the split button: light panels with the diagonal slash left
+       empty so the section background shows through, like button-brand-red-cut.svg. -->
+  <path d="M0 0H455L528 180H0Z" fill="#ffffff" />
+  <path d="M478 0H669V180H551Z" fill="#f4efec" />
+</svg>

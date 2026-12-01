@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 669 180" preserveAspectRatio="none">
+  <defs>
+    <linearGradient id="brand-red-cut" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#df4943" />
+      <stop offset="1" stop-color="#d6423b" />
+    </linearGradient>
+  </defs>
+  <!-- Same as button-brand-red.svg, but the diagonal slash (x 455–551) is left
+       empty so the header background shows through it. -->
+  <path d="M0 0H455L528 180H0Z" fill="url(#brand-red-cut)" />
+  <path d="M478 0H669V180H551Z" fill="#ce2e27" />
+</svg>

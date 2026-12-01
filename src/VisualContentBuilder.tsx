@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { adminRequest } from './api.ts';
 import { InlineRichText, RichTextField } from './RichText.tsx';
 import { AdminActionButton, AdminSpinner } from './AdminUI.tsx';
+import { adjustImages } from './ImageAdjust.tsx';
 
 const blockTypes = [
   ['heading', 'Heading', 'Aa'], ['text', 'Text', '¶'], ['image', 'Image', '▧'],
@@ -151,7 +152,7 @@ function SettingsField({ label, value, onChange, multiline = false, type = 'text
     : <input type={type} value={value ?? ''} onChange={(event) => onChange(event.target.value)} placeholder={placeholder} />}</label>;
 }
 
-function blockFrameStyle(style = {}) {
+function blockFrameStyle(style: any = {}) {
   return {
     backgroundColor: /^#[0-9a-f]{6}$/i.test(style.backgroundColor || '') ? style.backgroundColor : undefined,
     padding: Number.isFinite(Number(style.padding)) && style.padding !== '' ? `${Math.max(0, Math.min(100, Number(style.padding)))}px` : undefined,
@@ -160,7 +161,7 @@ function blockFrameStyle(style = {}) {
   };
 }
 
-function blockTextStyle(style = {}) {
+function blockTextStyle(style: any = {}) {
   return {
     color: /^#[0-9a-f]{6}$/i.test(style.color || '') ? style.color : undefined,
     fontSize: Number.isFinite(Number(style.fontSize)) && style.fontSize !== '' ? `${Math.max(10, Math.min(72, Number(style.fontSize)))}px` : undefined,
@@ -170,7 +171,7 @@ function blockTextStyle(style = {}) {
   };
 }
 
-function blockButtonStyle(style = {}) {
+function blockButtonStyle(style: any = {}) {
   return {
     ...blockTextStyle(style),
     backgroundColor: /^#[0-9a-f]{6}$/i.test(style.backgroundColor || '') ? style.backgroundColor : undefined,
@@ -178,7 +179,7 @@ function blockButtonStyle(style = {}) {
   };
 }
 
-function blockPanelStyle(style = {}, textStyle = blockTextStyle(style)) {
+function blockPanelStyle(style: any = {}, textStyle = blockTextStyle(style)) {
   return {
     ...textStyle,
     backgroundColor: /^#[0-9a-f]{6}$/i.test(style.backgroundColor || '') ? style.backgroundColor : undefined,
@@ -288,7 +289,7 @@ function BlockSettings({ block, update, onUpload, busy }) {
   </div>;
 }
 
-function VisualContentBuilder({ resource, items, loading, opening, openingLabel, selected, form, onEdit, onNew, onExit, onChange, onDirty, onSave, onPublish, onArchive, busy, busyAction, notice, csrfToken }) {
+function VisualContentBuilder({ resource, items, loading, opening, openingLabel = undefined, selected, form, onEdit, onNew, onExit, onChange, onDirty, onSave, onPublish, onArchive, onDelete = undefined, busy, busyAction, notice, csrfToken }) {
   const [panel, setPanel] = useState('elements');
   const [activeBlockId, setActiveBlockId] = useState('');
   const [viewport, setViewport] = useState('desktop');
@@ -324,12 +325,13 @@ function VisualContentBuilder({ resource, items, loading, opening, openingLabel,
     setBlocks(next);
   }
   async function uploadForBlock(fileList, target) {
-    const files = Array.from(fileList || []);
+    // Each picture opens in the adjust panel first (zoom, reposition, crop, rotate).
+    const files = await adjustImages(Array.from(fileList || []) as File[], { purpose: target === 'coverImage' ? 'cover image' : target === 'gallery' ? 'gallery image' : 'image' });
     if (!files.length) return;
     setUploading(true);
     try {
       const urls = [];
-      for (const file of files) {
+      for (const file of Array.from(files as ArrayLike<File>)) {
         const data = new FormData(); data.set('image', file);
         const result = await adminRequest('/uploads', { method: 'POST', body: data, csrfToken });
         urls.push(result.url);
@@ -420,10 +422,10 @@ function VisualContentBuilder({ resource, items, loading, opening, openingLabel,
             {!article && form.videoUrl && <div className="builder-preview-video-link"><span>VIDEO</span><a href={form.videoUrl} target="_blank" rel="noreferrer">Watch project video ↗</a></div>}
           </div>
         </article></div>
-        <div className="visual-editor-stage-footer"><span>Preview only · {article ? 'Article' : 'Project'} content is not public until published.</span>{notice?.text && <span className={`builder-save-notice ${notice.type}`} role="status">{notice.text}</span>}</div>
+        <div className="visual-editor-stage-footer"><span>{form?.status === 'published' ? `Live on the public site · Save changes to update the published ${article ? 'article' : 'project'}.` : `Preview only · ${article ? 'Article' : 'Project'} content is not public until published.`}</span>{notice?.text && <span className={`builder-save-notice ${notice.type}`} role="status">{notice.text}</span>}</div>
       </main>
     </div>
-    {selected?.id && <div className="visual-editor-foot-actions"><AdminActionButton className="admin-quiet danger" type="button" onClick={onArchive} loading={busy && busyAction === 'archive'} disabled={uploading || busy && busyAction !== 'archive'} loadingLabel={article ? 'Moving to trash…' : 'Archiving…'}>{article ? 'Move article to trash' : 'Archive this project'}</AdminActionButton></div>}
+    {selected?.id && <div className="visual-editor-foot-actions"><AdminActionButton className="admin-quiet danger" type="button" onClick={onArchive} loading={busy && busyAction === 'archive'} disabled={uploading || busy && busyAction !== 'archive'} loadingLabel={article ? 'Moving to trash…' : 'Archiving…'}>{article ? 'Move article to trash' : 'Archive this project'}</AdminActionButton>{onDelete && <AdminActionButton className="admin-quiet danger" type="button" onClick={onDelete} loading={busy && busyAction === 'delete'} disabled={uploading || busy && busyAction !== 'delete'} loadingLabel="Deleting…">Delete permanently</AdminActionButton>}</div>}
     {(loading || opening) && <div className="visual-editor-loading" role="status"><AdminSpinner label={opening ? 'Opening saved item' : 'Loading saved items'} size="small" /> {opening ? openingLabel || 'Opening your content…' : 'Loading saved items…'}</div>}
   </section>;
 }
