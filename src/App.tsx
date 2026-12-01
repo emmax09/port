@@ -1,8 +1,9 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { useScrollProgress, useScrollReveal } from './scrollReveal.ts';
 import { useSiteInteractions } from './interactions.ts';
 import { HomePreloader, coverClick } from './Preloader.tsx';
 import { LikeButton, PostStats, readerId, useArticleEngagement } from './Engagement.tsx';
+import { hasNavigated, installNavigation, locationVersion, navigate, pageData, rememberPageData, subscribeToLocation } from './navigation.ts';
 import { checkEmail, checkName, ProcessOverlay, useProcess } from './ProcessOverlay.tsx';
 import { ChatRichText } from './ChatRichText.tsx';
 import { BookingButton, BookingCallout, BookingPage, useBookingInfo } from './Booking.tsx';
@@ -64,17 +65,9 @@ function useStaticPageMeta(path: string) {
   usePageMeta(meta?.title || '', meta?.description || '');
 }
 
-// Content the server sent inside the page (see initialData in server/app.ts), keyed by the API
-// path that would otherwise be fetched. With it a page is complete the moment it opens; without
-// it (in development, or if the block is missing) the page fetches as before.
-let sentWithPage: Record<string, any> | null = null;
-function initialData(path: string) {
-  if (sentWithPage === null) {
-    try { sentWithPage = JSON.parse(document.getElementById('codec-data')?.textContent || '{}') || {}; }
-    catch { sentWithPage = {}; }
-  }
-  return sentWithPage![path] ?? null;
-}
+// Content a page starts with: what the server sent inside the page, plus anything fetched ahead of a
+// move to another page (see navigation.ts). With it a page is complete the moment it is shown.
+const initialData = pageData;
 
 function useLivePublicData(path: string, unavailableState: 'missing' | 'error' = 'missing') {
   const [data, setData] = useState(() => initialData(path));
@@ -92,6 +85,7 @@ function useLivePublicData(path: string, unavailableState: 'missing' | 'error' =
       requestInFlight = true;
       try {
         const next = await apiRequest(path, { cache: 'no-store' });
+        rememberPageData(path, next);
         if (active) {
           setData((current) => JSON.stringify(current) === JSON.stringify(next) ? current : next);
           setState('ready');
@@ -1979,7 +1973,12 @@ export default function App() {
     try { return window.localStorage.getItem(themeStorageKey) === 'light' ? 'light' : 'dark'; }
     catch { return 'dark'; }
   });
+  // Re-read whenever the visitor moves to another page in place (see navigation.ts).
+  useSyncExternalStore(subscribeToLocation, locationVersion, () => 0);
+  useEffect(() => installNavigation(), []);
   const rawPathname = window.location.pathname.replace(/\/$/, '') || '/';
+  // The homepage preloader plays when the homepage is what was opened, not on coming back to it from another page.
+  const openedOnHome = useRef(rawPathname === '/');
   let pathname = rawPathname;
   try { pathname = decodeURIComponent(rawPathname); }
   catch { /* Keep malformed paths unmatched so they render the 404 page. */ }
@@ -2005,6 +2004,7 @@ export default function App() {
       requestInFlight = true;
       try {
         const data = await apiRequest('/public/content', { cache: 'no-store' });
+        rememberPageData('/public/content', data);
         if (active) {
           setContent((current) => JSON.stringify(current) === JSON.stringify(data) ? current : data);
           setState('ready');
@@ -2042,15 +2042,18 @@ export default function App() {
   useScrollReveal(`${pathname}|${state}`);
   useScrollProgress();
   useSiteInteractions(`${pathname}|${state}`);
+  const lastPath = useRef('');
   // One anonymous page view for the admin's Analytics screen. Skipped when the browser asks not to be tracked.
   useEffect(() => {
     const nav: any = navigator;
     if (nav.doNotTrack === '1' || nav.globalPrivacyControl === true) return undefined;
+    // After the first page, the page the visitor came from is this site, not wherever they first arrived from.
+    const from = lastPath.current; lastPath.current = pathname;
     const timer = window.setTimeout(() => {
-      apiRequest('/public/track', { method: 'POST', keepalive: true, body: { visitor: readerId(), path: window.location.pathname, referrer: document.referrer, width: window.innerWidth } }).catch(() => { /* Counting must never get in a visitor's way. */ });
+      apiRequest('/public/track', { method: 'POST', keepalive: true, body: { visitor: readerId(), path: window.location.pathname, referrer: from ? `${window.location.origin}${from}` : document.referrer, width: window.innerWidth } }).catch(() => { /* Counting must never get in a visitor's way. */ });
     }, 700);
     return () => window.clearTimeout(timer);
-  }, []);
+  }, [pathname]);
 
   // The standalone services page was retired; send old links to the homepage section.
   useEffect(() => { if (pathname === '/services') window.location.replace('/#services'); }, [pathname]);
@@ -2059,7 +2062,7 @@ export default function App() {
   if (pathname === '/services') return null;
 
   // The homepage opens behind a preloader. It sits beside the page (not inside it) so it survives the page being swapped in.
-  const preloader = pathname === '/' ? <HomePreloader key="preloader" ready={state !== 'loading'} theme={theme} /> : null;
+  const preloader = pathname === '/' && openedOnHome.current && !hasNavigated ? <HomePreloader key="preloader" ready={state !== 'loading'} theme={theme} /> : null;
   if (state === 'loading') return <><div className="portfolio-app" data-theme={theme}>{!preloader && <LoadError message="Loading the portfolio…" />}</div>{preloader}</>;
   if (state === 'error') return <><div className="portfolio-app" data-theme={theme}><LoadError message="The portfolio could not connect to its content service." retry={() => { setState('loading'); setReload((value) => value + 1); }} /></div>{preloader}</>;
 
@@ -2078,5 +2081,5 @@ export default function App() {
   else if (pathname === '/terms') page = <TermsPage />;
   else page = <NotFound />;
 
-  return <><BrandContext.Provider value={brandContext}><div className="portfolio-app" data-theme={theme}><div className="scroll-progress" aria-hidden="true" /><a className="skip-link" href="#main">Skip to content</a><Header content={content} pathname={pathname} theme={theme} onToggleTheme={() => setTheme((current) => current === 'dark' ? 'light' : 'dark')} />{page}<Footer content={content} /><ScrollToTopButton /><ChatWidget content={content} /></div></BrandContext.Provider>{preloader}</>;
+  return <><BrandContext.Provider value={brandContext}><div className="portfolio-app" data-theme={theme}><div className="scroll-progress" aria-hidden="true" /><a className="skip-link" href="#main">Skip to content</a><Header content={content} pathname={pathname} theme={theme} onToggleTheme={() => setTheme((current) => current === 'dark' ? 'light' : 'dark')} /><Fragment key={pathname}>{page}</Fragment><Footer content={content} /><ScrollToTopButton /><ChatWidget content={content} /></div></BrandContext.Provider>{preloader}</>;
 }

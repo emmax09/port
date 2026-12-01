@@ -3,6 +3,7 @@
 //  - coverAndGo:    a curtain that closes over the page before moving to another page.
 //  - ArrivalReveal: the same curtain opening again on the page that was moved to.
 import { useEffect, useRef, useState } from 'react';
+import { navigate } from './navigation.ts';
 
 const COLUMNS = [0, 1, 2, 3, 4];
 const SEEN_KEY = 'codec:preloader-seen';
@@ -79,8 +80,16 @@ export function coverAndGo(href: string, label = 'Loading') {
   cover.innerHTML = coverMarkup(label);
   cover.querySelector('.cover-text')!.textContent = label;
   document.body.appendChild(cover);
-  remember(ARRIVE_KEY, label);
-  window.setTimeout(() => { window.location.assign(href); }, reducedMotion() ? 200 : 780);
+  window.setTimeout(async () => {
+    // The page behind the curtain is swapped in place, then the curtain opens again. Nothing reloads.
+    let moved = false;
+    try { moved = await navigate(href); } catch { moved = false; }
+    if (!moved) { remember(ARRIVE_KEY, label); window.location.assign(href); return; }
+    window.setTimeout(() => {
+      cover.classList.remove('is-closing'); cover.classList.add('is-covered', 'is-leaving');
+      window.setTimeout(() => { cover.remove(); leaving = false; }, 950);
+    }, 260);
+  }, reducedMotion() ? 200 : 780);
 }
 
 /** For links: plain clicks get the curtain, new-tab clicks are left alone. */
