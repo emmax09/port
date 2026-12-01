@@ -1,6 +1,7 @@
 // A focused "working on it" overlay: blurred backdrop, spinner, the steps being
 // carried out, then a success tick or a clear error. Used for sign-in, the chat
 // introduction, the contact form and other submissions.
+import { createPortal } from 'react-dom';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import '../process-overlay.css';
 
@@ -66,7 +67,7 @@ export function ProcessOverlay({ process, tone = 'light', contained = false }: {
   }, [process.open]);
   if (!visible && !process.open) return null;
   const { phase } = process;
-  return <div className={`process-overlay is-${tone}${contained ? ' is-contained' : ''}${process.open ? ' is-open' : ' is-closing'}`} role="alertdialog" aria-modal="true" aria-live="assertive" aria-label={process.title}>
+  const layer = <div className={`process-overlay is-${tone}${contained ? ' is-contained' : ''}${process.open ? ' is-open' : ' is-closing'}`} role="alertdialog" aria-modal="true" aria-live="assertive" aria-label={process.title}>
     <div className={`process-card is-${phase}`}>
       <div className="process-mark" aria-hidden="true">
         {phase === 'working' && <span className="process-ring" />}
@@ -81,6 +82,9 @@ export function ProcessOverlay({ process, tone = 'light', contained = false }: {
         })}</ol>}
     </div>
   </div>;
+  // A full-screen overlay is drawn on the page itself, so a transformed or animated parent cannot
+  // pull it off-centre. A contained one stays inside the box it covers.
+  return contained || typeof document === 'undefined' ? layer : createPortal(layer, document.body);
 }
 
 // Friendly checks shared by forms.

@@ -7434,8 +7434,10 @@ body:has(.admin-app .visual-editor-section) { overflow: hidden; overscroll-behav
 .admin-footer a { color: var(--admin-accent-dark); font-weight: 600; }
 .admin-footer a:hover { text-decoration: underline; text-underline-offset: 3px; }
 .admin-app:has(.visual-editor-section) .admin-footer { display: none; }
-.admin-app .admin-section { animation: admin-section-arrive .2s ease both; }
-@keyframes admin-section-arrive { from { opacity: .72; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
+/* Arrives with a small rise, then leaves no transform behind: a transform on a section (even one
+   that moves it nowhere) would make the section, not the screen, the box that dialogs are centred in. */
+.admin-app .admin-section { animation: admin-section-arrive .2s ease backwards; }
+@keyframes admin-section-arrive { from { opacity: .72; transform: translateY(4px); } to { opacity: 1; transform: none; } }
 
 .admin-app .blog-admin-tabs { width: fit-content; max-width: 100%; display: flex; flex-wrap: wrap; gap: 4px; padding: 5px; border: 1px solid #e9e4e0; border-radius: 13px; background: #f5f2ef; }
 .admin-app .blog-admin-tabs button { min-height: 39px; display: inline-flex; align-items: center; gap: 8px; padding-inline: 14px; border: 1px solid transparent; border-radius: 9px; background: transparent; color: #716863; font-size: 12px; font-weight: 600; }

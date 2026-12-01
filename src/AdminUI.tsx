@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom';
 import { Component } from 'react';
 import type { ReactNode } from 'react';
 import { useEffect, useRef, useState } from 'react';
@@ -63,4 +64,14 @@ export class AdminSectionBoundary extends Component<{ children: ReactNode; name?
     if (!this.state.failed) return this.props.children;
     return <section className="admin-section"><div className="admin-editor admin-empty-panel" role="alert"><p><strong>This screen ran into a problem and couldn’t be shown.</strong></p><p>The rest of the admin still works. Try again, or open another section from the menu.</p><p><button type="button" className="admin-primary" onClick={() => this.setState({ failed: false })}>Try again</button></p></div></section>;
   }
+}
+
+/**
+ * Dialogs and full-screen layers are drawn at the top of the admin, not inside the section that
+ * opened them. A section that is animated or transformed would otherwise become the box they
+ * are centred in, and they would appear off-centre or below the visible screen.
+ */
+export function AdminLayer({ children }: { children: ReactNode }) {
+  if (typeof document === 'undefined') return <>{children}</>;
+  return createPortal(children, document.querySelector('.admin-app') || document.body);
 }

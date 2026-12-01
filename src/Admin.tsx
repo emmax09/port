@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { adminRequest, prettyDate } from './api.ts';
 import VisualContentBuilder from './VisualContentBuilder.tsx';
-import { AdminActionButton, AdminLoadingState, AdminSectionBoundary, AdminSpinner } from './AdminUI.tsx';
+import { AdminActionButton, AdminLayer, AdminLoadingState, AdminSectionBoundary, AdminSpinner } from './AdminUI.tsx';
 import { ProcessOverlay, useProcess } from './ProcessOverlay.tsx';
 import { NotificationBell, NotificationsPage, NotificationToasts, useNotificationFeed } from './AdminNotifications.tsx';
 import { AccountPanel, ActivityLogPage, AdminAvatar, AssistantLab, SecurityPanel } from './AdminSecurity.tsx';
@@ -591,7 +591,7 @@ function BlogWorkspace({ csrfToken }) {
   }
   function moveToTrash() {
     if (!selected?.id) return;
-    setConfirmation({ title: 'Move article to trash?', message: dirty ? 'The article will move to trash and any unsaved edits will be discarded. You can restore the saved article later.' : 'The article will stop appearing in the journal. You can restore it from Trash later.', confirmLabel: 'Move to trash', danger: true, onConfirm: performMoveToTrash });
+    setConfirmation({ kicker: 'MOVE TO TRASH', title: 'Move article to trash?', message: dirty ? 'The article will move to trash and any unsaved edits will be discarded. You can restore the saved article later.' : 'The article will stop appearing in the journal. You can restore it from Trash later.', confirmLabel: 'Move to trash', danger: true, onConfirm: performMoveToTrash });
   }
   async function restoreArticle(item) {
     setRestoreBusyId(item.id);
@@ -670,7 +670,7 @@ function BlogWorkspace({ csrfToken }) {
   const allArticlesSelected = visibleArticleIds.length > 0 && visibleArticleIds.every((id) => selectedArticleIds.includes(id));
   function toggleArticle(id, checked) { setSelectedArticleIds((current) => checked ? [...new Set([...current, id])] : current.filter((itemId) => itemId !== id)); }
   function requestBulkTrash() {
-    setConfirmation({ title: `Move ${selectedArticleIds.length} selected article${selectedArticleIds.length === 1 ? '' : 's'} to trash?`, message: 'These articles will stop appearing in the public journal. You can restore them later from Trash.', confirmLabel: 'Move selected to trash', danger: true, onConfirm: () => runBulkArticleAction('trash') });
+    setConfirmation({ kicker: 'MOVE TO TRASH', title: `Move ${selectedArticleIds.length} selected article${selectedArticleIds.length === 1 ? '' : 's'} to trash?`, message: 'These articles will stop appearing in the public journal. You can restore them later from Trash.', confirmLabel: 'Move selected to trash', danger: true, onConfirm: () => runBulkArticleAction('trash') });
   }
   return <section className="admin-section blog-workspace">
     <div className="admin-section-heading blog-workspace-heading"><div><p className="admin-kicker">EDITORIAL WORKSPACE</p><h1>Blog</h1><p>Plan, write, and publish articles for the codecSTUDIO journal.</p></div><button className="admin-primary" type="button" onClick={startCreate}>+ Create article</button></div>
@@ -753,13 +753,13 @@ function AdminConfirmDialog({ confirmation, onCancel, onConfirm }) {
     window.addEventListener('keydown', closeOnEscape);
     return () => window.removeEventListener('keydown', closeOnEscape);
   }, [onCancel]);
-  return <div className="admin-confirm-overlay" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onCancel(); }}><section className="admin-confirm-dialog" role="alertdialog" aria-modal="true" aria-labelledby="admin-confirm-title" aria-describedby="admin-confirm-copy"><span className="admin-confirm-mark" aria-hidden="true">!</span><p className="admin-kicker">{confirmation.kicker || 'UNSAVED WORK'}</p><h2 id="admin-confirm-title">{confirmation.title}</h2><p id="admin-confirm-copy">{confirmation.message}</p><div className="admin-confirm-actions"><button type="button" className="admin-secondary" onClick={onCancel}>{confirmation.cancelLabel || 'Keep editing'}</button><button type="button" className={confirmation.danger ? 'admin-primary is-danger' : 'admin-primary'} onClick={onConfirm}>{confirmation.confirmLabel || 'Continue'}</button></div></section></div>;
+  return <AdminLayer><div className="admin-confirm-overlay" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onCancel(); }}><section className="admin-confirm-dialog" role="alertdialog" aria-modal="true" aria-labelledby="admin-confirm-title" aria-describedby="admin-confirm-copy"><span className="admin-confirm-mark" aria-hidden="true">!</span><p className="admin-kicker">{confirmation.kicker || (confirmation.danger ? 'PLEASE CONFIRM' : 'UNSAVED WORK')}</p><h2 id="admin-confirm-title">{confirmation.title}</h2><p id="admin-confirm-copy">{confirmation.message}</p><div className="admin-confirm-actions"><button type="button" className="admin-secondary" onClick={onCancel}>{confirmation.cancelLabel || 'Keep editing'}</button><button type="button" className={confirmation.danger ? 'admin-primary is-danger' : 'admin-primary'} onClick={onConfirm}>{confirmation.confirmLabel || 'Continue'}</button></div></section></div></AdminLayer>;
 }
 
 function BlogCreateDialog({ title, onTitleChange, onClose, onSubmit, busy = false }) {
-  return <div className="blog-create-overlay" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}><form className="blog-create-dialog" role="dialog" aria-modal="true" aria-labelledby="blog-create-title" onSubmit={onSubmit}>
+  return <AdminLayer><div className="blog-create-overlay" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}><form className="blog-create-dialog" role="dialog" aria-modal="true" aria-labelledby="blog-create-title" onSubmit={onSubmit}>
     <button className="blog-create-close" type="button" aria-label="Close" onClick={onClose} disabled={busy}>×</button><p className="admin-kicker">NEW JOURNAL ENTRY</p><h2 id="blog-create-title">Start with a title.</h2><p>Give this article a working name. You can adjust it and the URL later in the editor.</p><label className="admin-field"><span>Article title</span><input autoFocus required maxLength={180} value={title} onChange={(event) => onTitleChange(event.target.value)} placeholder="e.g. Planning a better website" /></label><div className="blog-create-actions"><button className="admin-secondary" type="button" onClick={onClose} disabled={busy}>Cancel</button><AdminActionButton className="admin-primary" type="submit" loading={busy} loadingLabel="Creating draft…">Open visual editor <span aria-hidden="true">↗︎</span></AdminActionButton></div>
-  </form></div>;
+  </form></div></AdminLayer>;
 }
 
 function ArticleRow({ item, onEdit, onRestore = undefined, busy = false, opening = false }: any) {
