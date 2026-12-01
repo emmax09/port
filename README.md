@@ -59,6 +59,15 @@ What a deployment does and does not touch:
 - **Built into the pages:** `ADMIN_PATH` is baked in when the site is built, so it must be present in the build's environment. Changing it means a rebuild.
 - **Installed in the container:** the banner-image packages (`sharp`, `@resvg/resvg-js`) are specific to the system they run on. They must be installed by `npm ci` inside the image, never copied from another computer.
 
+### Images that travel with the code
+
+Uploaded files live in the server's uploads folder, which is not in git, so images added on your own computer do not reach the server by themselves. The `media/` folder closes that gap: it holds the images your content uses, is committed to git, and deploys with the code.
+
+- The site serves `/uploads/<file>` from the uploads folder first and falls back to `media/`. Addresses stay the same.
+- After adding or changing images on your own computer, run `npm run media:sync`, then commit and push `media/`. It copies in the images that live content uses and removes the ones no longer used. It only reads the database.
+- Only images are served from `media/`. Documents such as the CV are not copied there; upload those once through the live admin.
+- Images uploaded on the live site (and banners made by the auto-blog there) stay in the server's uploads folder as before.
+
 ### One process, one database
 
 The app keeps the SQLite database in memory and writes the whole file back on every change. Two app processes on the same file would overwrite each other's changes. So:

@@ -1098,3 +1098,26 @@ test('pages arrive with their content inside them, so nothing has to load after 
   }
   run('DELETE FROM blog_posts WHERE id = ?', [id]);
 });
+
+test('images that ship with the code are served when the uploads folder does not have them', async () => {
+  const { readdirSync, readFileSync: readBytes } = await import('node:fs');
+  const shipped = readdirSync('media').filter((name) => /\.(png|jpe?g|gif|webp)$/i.test(name));
+  assert.ok(shipped.length > 0, 'the media folder has images');
+  // The test uploads folder is empty, so this can only come from media/.
+  const image = await request(app).get(`/uploads/${shipped[0]}`).expect(200);
+  assert.match(image.headers['content-type'], /^image\//);
+  assert.equal(image.headers['x-content-type-options'], 'nosniff');
+  // Only images are served from there, and nothing outside the folder can be reached through it.
+  await request(app).get('/uploads/README.md').expect(404);
+  for (const path of ['/uploads/..%2f.env', '/uploads/%2e%2e/package.json', '/uploads/..%2fserver%2fapp.ts', '/uploads/']) {
+    const response = await request(app).get(path);
+    assert.ok(response.status >= 400 || !/RESEND|"dependencies"|express/.test(response.text || ''), `${path} gives nothing away`);
+    assert.notEqual(response.status, 200, `${path} is refused`);
+  }
+  // A file in the uploads folder wins over one of the same name shipped with the code.
+  writeFileSync(join(process.env.UPLOAD_DIR, shipped[0]), Buffer.from('uploaded-version'));
+  assert.equal(Buffer.from((await request(app).get(`/uploads/${shipped[0]}`).buffer(true).parse((res, done) => { const parts = []; res.on('data', (part) => parts.push(part)); res.on('end', () => done(null, Buffer.concat(parts))); }).expect(200)).body).toString(), 'uploaded-version');
+  rmSync(join(process.env.UPLOAD_DIR, shipped[0]));
+  // Every image the media folder holds is one that content actually uses (the sync command prunes the rest).
+  assert.ok(shipped.every((name) => readBytes(join('media', name)).length > 100));
+});

@@ -53,6 +53,17 @@ export function createApp({ production = process.env.NODE_ENV === 'production', 
     setHeaders(res) { res.setHeader('X-Content-Type-Options', 'nosniff'); res.setHeader('Content-Disposition', 'inline'); },
   }));
 
+  // Images that ship with the code (see media/README.md). An image missing from the uploads folder,
+  // as on a freshly deployed server, is served from here at the same address. Images only.
+  const mediaDirectory = resolve(root, 'media');
+  if (existsSync(mediaDirectory)) {
+    const serveMedia = express.static(mediaDirectory, {
+      dotfiles: 'deny', index: false, redirect: false, maxAge: production ? '7d' : 0,
+      setHeaders(res) { res.setHeader('X-Content-Type-Options', 'nosniff'); res.setHeader('Content-Disposition', 'inline'); },
+    });
+    app.use('/uploads', (req, res, next) => (/^\/[A-Za-z0-9][A-Za-z0-9._-]*\.(png|jpe?g|gif|webp|avif)$/i.test(req.path) ? serveMedia(req, res, next) : next()));
+  }
+
   if (production && existsSync(staticDirectory)) {
     const htmlTemplate = readFileSync(resolve(staticDirectory, 'index.html'), 'utf8');
     app.use(express.static(staticDirectory, { index: false, maxAge: '1h' }));

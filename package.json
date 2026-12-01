@@ -15,6 +15,7 @@
     "preview": "npm run build && NODE_ENV=production tsx server/index.ts",
     "test": "tsx --test tests/api.test.ts",
     "preflight": "tsx scripts/preflight.ts",
+    "media:sync": "tsx scripts/media-sync.ts",
     "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.server.json"
   },
   "dependencies": {
