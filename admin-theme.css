@@ -1562,3 +1562,221 @@ html body .admin-app .lab-input input:focus { border-color: var(--a-red); outlin
   html body .admin-app .lab-input input { flex-basis: 100%; }
   html body .admin-app .lab-q, html body .admin-app .lab-a { max-width: 100%; }
 }
+
+/* Pressed and busy feedback on every admin button. */
+html body .admin-app button:not(:disabled):active, html body .admin-login-card button:not(:disabled):active { scale: .97; }
+html body .admin-app button, html body .admin-login-card button { transition: scale .12s ease, background-color .2s ease, border-color .2s ease, color .2s ease, box-shadow .2s ease, transform .2s ease, opacity .2s ease; }
+html body .admin-app button.is-busy, html body .admin-login-card button.is-busy { cursor: progress; opacity: .92; }
+html body .admin-login-card .field-error { display: block; margin-top: 6px; font-weight: 600; letter-spacing: 0; text-transform: none; }
+
+/* =====================================================================
+   Notifications
+   ===================================================================== */
+html body .admin-app .admin-sidebar nav button .nav-count { min-width: 22px; margin-left: auto; padding: 2px 7px; border-radius: 999px; background: var(--a-red); color: #fff; font: 700 11px/1.4 var(--a-font); font-style: normal; text-align: center; }
+
+/* Header bell */
+html body .admin-app .note-bell { position: relative; }
+html body .admin-app .note-bell-button { position: relative; }
+html body .admin-app .note-bell-button.has-unread .admin-icon { animation: note-ring 2.4s ease-in-out 1; transform-origin: 50% 10%; }
+html body .admin-app .note-badge { position: absolute; top: -3px; right: -3px; min-width: 20px; height: 20px; display: grid; place-items: center; padding: 0 5px; border: 2px solid var(--a-surface); border-radius: 999px; background: var(--a-red); color: #fff; font: 800 10.5px/1 var(--a-font); }
+@keyframes note-ring { 0%, 60%, 100% { transform: rotate(0); } 10%, 30% { transform: rotate(14deg); } 20%, 40% { transform: rotate(-12deg); } 50% { transform: rotate(6deg); } }
+html body .admin-app .note-popover { position: absolute; top: calc(100% + 10px); right: -8px; z-index: 60; width: min(390px, calc(100vw - 24px)); display: grid; overflow: hidden; border: 1px solid var(--a-line); border-radius: 20px; background: var(--a-surface); box-shadow: 0 30px 70px -20px rgba(0, 0, 0, .35); animation: row-menu-in .16s ease-out; }
+html body .admin-app .note-popover-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 16px 18px 12px; border-bottom: 1px solid var(--a-line); }
+html body .admin-app .note-popover-head strong { color: var(--a-ink); font: 700 16px/1.2 var(--a-font); }
+html body .admin-app .note-popover-list { max-height: min(430px, 60vh); padding: 6px; overflow-y: auto; }
+html body .admin-app .note-popover-foot { padding: 13px; border: 0; border-top: 1px solid var(--a-line); background: var(--a-surface-2); color: var(--a-red); font: 700 13.5px/1 var(--a-font); cursor: pointer; }
+html body .admin-app .note-popover-foot:hover { background: var(--a-red-soft); }
+
+/* Rows */
+html body .admin-app .note-row { position: relative; display: flex; align-items: flex-start; gap: 12px; width: 100%; padding: 12px; border: 0; border-radius: 14px; background: transparent; color: inherit; text-align: left; cursor: pointer; transition: background-color .15s ease; }
+html body .admin-app .note-row:hover { background: var(--a-surface-2); }
+html body .admin-app .note-row.is-unread { background: color-mix(in srgb, var(--a-red) 5%, transparent); }
+html body .admin-app .note-row.is-unread:hover { background: color-mix(in srgb, var(--a-red) 9%, transparent); }
+html body .admin-app .note-icon { width: 40px; height: 40px; display: grid; flex: 0 0 auto; place-items: center; border-radius: 12px; background: var(--a-surface-2); color: var(--a-ink-2); }
+html body .admin-app .note-row.is-compact .note-icon { width: 36px; height: 36px; border-radius: 11px; }
+html body .admin-app .note-icon.is-blue { background: var(--a-blue-soft); color: var(--a-blue); }
+html body .admin-app .note-icon.is-green { background: var(--a-green-soft); color: var(--a-green); }
+html body .admin-app .note-icon.is-amber { background: var(--a-amber-soft); color: var(--a-amber); }
+html body .admin-app .note-icon.is-red { background: var(--a-red-soft); color: var(--a-red); }
+html body .admin-app .note-main { display: grid; flex: 1 1 auto; gap: 4px; min-width: 0; }
+html body .admin-app .note-main strong { color: var(--a-ink); font: 650 14.5px/1.35 var(--a-font); }
+html body .admin-app .note-row.is-unread .note-main strong { font-weight: 750; }
+html body .admin-app .note-main small { display: -webkit-box; overflow: hidden; color: var(--a-muted); font: 500 13px/1.45 var(--a-font); white-space: pre-line; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+html body .admin-app .note-row.is-compact .note-main small { -webkit-line-clamp: 1; }
+html body .admin-app .note-main em { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 2px; color: var(--a-faint); font: 600 12px/1.3 var(--a-font); font-style: normal; }
+html body .admin-app .note-tag { padding: 2px 8px; border-radius: 999px; background: var(--a-surface-2); color: var(--a-muted); font: 700 11px/1.4 var(--a-font); }
+html body .admin-app .note-tag.is-blue { background: var(--a-blue-soft); color: var(--a-blue); }
+html body .admin-app .note-tag.is-green { background: var(--a-green-soft); color: var(--a-green); }
+html body .admin-app .note-tag.is-amber { background: var(--a-amber-soft); color: var(--a-amber); }
+html body .admin-app .note-tag.is-red { background: var(--a-red-soft); color: var(--a-red); }
+html body .admin-app .note-email { color: var(--a-green); }
+html body .admin-app .note-email.is-failed { color: var(--a-red); }
+html body .admin-app .note-email.is-queued, html body .admin-app .note-email.is-grouped { color: var(--a-faint); }
+html body .admin-app .note-dot { width: 9px; height: 9px; flex: 0 0 auto; margin-top: 6px; border-radius: 50%; background: var(--a-red); box-shadow: 0 0 0 4px var(--a-red-soft); }
+html body .admin-app .note-empty { display: grid; justify-items: center; gap: 6px; padding: 40px 16px; color: var(--a-muted); text-align: center; }
+html body .admin-app .note-empty.is-small { padding: 28px 16px; }
+html body .admin-app .note-empty p { margin: 0; font: 600 14px/1.4 var(--a-font); }
+html body .admin-app .note-empty strong { color: var(--a-ink); font: 700 16px/1.3 var(--a-font); }
+html body .admin-app .note-empty small { max-width: 360px; font: 500 13.5px/1.5 var(--a-font); }
+
+/* Page */
+html body .admin-app .note-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, 380px); gap: 18px; align-items: start; }
+html body .admin-app .note-filter { margin-bottom: 8px; }
+html body .admin-app .note-list { display: grid; gap: 2px; }
+html body .admin-app .note-settings { position: sticky; top: 92px; display: grid; gap: 16px; }
+html body .admin-app .note-settings-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+html body .admin-app .note-settings-head h2 { margin: 0; color: var(--a-ink); font: 700 18px/1.3 var(--a-font); }
+html body .admin-app .note-settings-copy { margin: 0; color: var(--a-muted); font: 500 13.5px/1.55 var(--a-font); }
+html body .admin-app .note-settings-copy strong { color: var(--a-ink-2); }
+html body .admin-app .note-settings-copy code { padding: 1px 5px; border-radius: 5px; background: var(--a-surface-2); font-size: 12px; }
+html body .admin-app .note-toggles { display: grid; border: 1px solid var(--a-line); border-radius: 14px; }
+html body .admin-app .note-toggle { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 12px 14px; cursor: pointer; }
+html body .admin-app .note-toggle + .note-toggle { border-top: 1px solid var(--a-line); }
+html body .admin-app .note-toggle > span:first-child { display: grid; gap: 2px; min-width: 0; }
+html body .admin-app .note-toggle strong { color: var(--a-ink); font: 650 14px/1.3 var(--a-font); }
+html body .admin-app .note-toggle small { color: var(--a-muted); font: 500 12px/1.4 var(--a-font); }
+html body .admin-app .note-toggle .sec-switch span { width: 44px; height: 25px; }
+html body .admin-app .note-toggle .sec-switch span::after { width: 19px; height: 19px; }
+html body .admin-app .note-toggle .sec-switch input:checked + span::after { transform: translateX(19px); }
+html body .admin-app .note-settings-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+html body .admin-app .note-settings-actions .admin-secondary { display: inline-flex; align-items: center; gap: 7px; }
+
+/* Toasts */
+html body .admin-app .note-toasts { position: fixed; right: 20px; bottom: 20px; z-index: 300; display: grid; gap: 10px; width: min(380px, calc(100vw - 32px)); }
+html body .admin-app .note-toast { display: flex; align-items: flex-start; gap: 12px; padding: 14px; border: 1px solid var(--a-line); border-radius: 18px; background: var(--a-surface); box-shadow: 0 22px 50px -16px rgba(0, 0, 0, .35); animation: note-toast-in .35s cubic-bezier(.16, 1, .3, 1) both; }
+html body .admin-app .note-toast-body { display: grid; flex: 1 1 auto; gap: 3px; min-width: 0; padding: 0; border: 0; background: none; color: inherit; text-align: left; cursor: pointer; }
+html body .admin-app .note-toast-body strong { color: var(--a-ink); font: 700 14px/1.35 var(--a-font); }
+html body .admin-app .note-toast-body small { overflow: hidden; color: var(--a-muted); font: 500 12.5px/1.4 var(--a-font); text-overflow: ellipsis; white-space: nowrap; }
+html body .admin-app .note-toast-close { width: 28px; height: 28px; display: grid; flex: 0 0 auto; place-items: center; border: 0; border-radius: 50%; background: transparent; color: var(--a-faint); cursor: pointer; }
+html body .admin-app .note-toast-close:hover { background: var(--a-surface-2); color: var(--a-ink); }
+@keyframes note-toast-in { from { opacity: 0; transform: translateY(14px) scale(.97); } to { opacity: 1; transform: none; } }
+
+@media (max-width: 1100px) {
+  html body .admin-app .note-layout { grid-template-columns: minmax(0, 1fr); }
+  html body .admin-app .note-settings { position: static; }
+}
+@media (max-width: 640px) {
+  html body .admin-app .note-popover { position: fixed; top: 72px; right: 12px; left: 12px; width: auto; }
+  html body .admin-app .note-toasts { right: 12px; bottom: 12px; left: 12px; width: auto; }
+}
+@media (prefers-reduced-motion: reduce) {
+  html body .admin-app .note-bell-button.has-unread .admin-icon, html body .admin-app .note-toast { animation: none; }
+}
+
+/* ==========================================================================
+   Live chat workspace
+   A two-pane inbox that fills the window: conversations on the left, the
+   selected conversation on the right. Each pane scrolls on its own and the
+   reply box stays pinned, so the page itself does not scroll. On phones the
+   panes become two screens (list, then conversation with a back button).
+   ========================================================================== */
+html body .admin-app:not(:has(.visual-editor-section)) .admin-content:has(> .live-chat-section) { padding-bottom: 20px; }
+/* The workspace ends at the bottom of the window, so the footer would only add a stray page scroll. */
+html body .admin-app .admin-main:has(.live-chat-section) .admin-footer { display: none; }
+html body .admin-app .admin-section.live-chat-section .admin-section-heading { margin-bottom: 14px; }
+
+/* AI status: one slim line instead of a tall banner */
+html body .admin-app .admin-section.live-chat-section .chat-ai-status { align-items: center; gap: 10px; margin: 0 0 14px; padding: 9px 14px; border: 1px solid var(--a-line); border-radius: 12px; background: var(--a-surface); }
+html body .admin-app .admin-section.live-chat-section .chat-ai-status > div { min-width: 0; display: flex; align-items: baseline; gap: 10px; }
+html body .admin-app .admin-section.live-chat-section .chat-ai-status-dot { margin: 0; background: var(--a-amber); box-shadow: 0 0 0 4px var(--a-amber-soft); }
+html body .admin-app .admin-section.live-chat-section .chat-ai-status.configured .chat-ai-status-dot { background: var(--a-green); box-shadow: 0 0 0 4px var(--a-green-soft); }
+html body .admin-app .admin-section.live-chat-section .chat-ai-status strong { flex: none; color: var(--a-ink); font-size: 13px; font-weight: 600; }
+html body .admin-app .admin-section.live-chat-section .chat-ai-status p { min-width: 0; margin: 0; overflow: hidden; color: var(--a-muted); font-size: 12.5px; line-height: 1.4; text-overflow: ellipsis; white-space: nowrap; }
+
+/* frame */
+html body .admin-app .admin-section.live-chat-section .live-chat-layout { --lc-pad: 16px; display: grid; grid-template-columns: 340px minmax(0, 1fr); gap: 0; align-items: stretch; height: max(460px, calc(100dvh - var(--live-chat-offset, 320px) - 22px)); min-height: 0; overflow: hidden; border: 1px solid var(--a-line); border-radius: var(--a-radius); background: var(--a-surface); box-shadow: var(--a-shadow); }
+html body .admin-app .admin-section.live-chat-section .live-chat-layout :is(.live-chat-queue, .live-chat-detail) { min-width: 0; min-height: 0; height: 100%; display: flex; flex-direction: column; margin: 0; padding: 0; overflow: hidden; border: 0; border-radius: 0; background: transparent; box-shadow: none; }
+html body .admin-app .admin-section.live-chat-section .live-chat-layout .live-chat-queue { border-right: 1px solid var(--a-line); background: var(--a-surface); }
+
+/* conversation list */
+html body .admin-app .admin-section.live-chat-section .live-chat-queue .admin-search { margin: var(--lc-pad) var(--lc-pad) 10px; }
+html body .admin-app .admin-section.live-chat-section .live-chat-queue .admin-search input { width: 100%; min-height: 42px; border-radius: 12px; font-size: 14px; }
+html body .admin-app .admin-section.live-chat-section .live-chat-filters { display: flex; flex-wrap: nowrap; gap: 6px; margin: 0; padding: 0 var(--lc-pad) 12px; overflow-x: auto; scrollbar-width: none; border-bottom: 1px solid var(--a-line); }
+html body .admin-app .admin-section.live-chat-section .live-chat-filters::-webkit-scrollbar { display: none; }
+html body .admin-app .admin-section.live-chat-section .live-chat-filters button { flex: none; min-height: 32px; padding: 0 12px; border: 1px solid var(--a-line); border-radius: 999px; background: transparent; color: var(--a-muted); font-size: 12.5px; font-weight: 500; white-space: nowrap; cursor: pointer; }
+html body .admin-app .admin-section.live-chat-section .live-chat-filters button:hover { color: var(--a-ink); border-color: var(--a-line-strong); background: var(--a-surface-2); }
+html body .admin-app .admin-section.live-chat-section .live-chat-filters button.active { border-color: transparent; background: var(--a-red-soft); color: var(--a-red); font-weight: 600; }
+html body .admin-app .admin-section.live-chat-section .live-chat-list { flex: 1; min-height: 0; overflow-y: auto; padding: 8px; scrollbar-width: thin; }
+html body .admin-app .admin-section.live-chat-section .live-chat-list .admin-empty { margin: 28px 12px; text-align: center; color: var(--a-muted); font-size: 13px; }
+html body .admin-app .admin-section.live-chat-section .live-chat-list-item { position: relative; width: 100%; display: grid; grid-template-columns: 40px minmax(0, 1fr); column-gap: 12px; row-gap: 2px; align-items: start; margin: 0 0 4px; padding: 12px; border: 1px solid transparent; border-radius: 14px; background: transparent; box-shadow: none; text-align: left; cursor: pointer; }
+html body .admin-app .admin-section.live-chat-section .live-chat-list-item > :not(.live-chat-avatar) { grid-column: 2; min-width: 0; }
+html body .admin-app .admin-section.live-chat-section .live-chat-list-item:hover { background: var(--a-surface-2); border-color: transparent; }
+html body .admin-app .admin-section.live-chat-section .live-chat-list-item.selected { background: var(--a-red-soft); border-color: transparent; box-shadow: none; }
+html body .admin-app .admin-section.live-chat-section .live-chat-avatar { grid-row: 1 / span 4; width: 40px; height: 40px; flex: none; display: grid; place-items: center; border-radius: 50%; background: var(--a-surface-2); border: 1px solid var(--a-line-strong); color: var(--a-ink); font-size: 15px; font-weight: 700; line-height: 1; }
+html body .admin-app .admin-section.live-chat-section .live-chat-list-item.selected .live-chat-avatar { background: var(--a-red); border-color: transparent; color: #fff; }
+html body .admin-app .admin-section.live-chat-section .live-chat-list-top { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+html body .admin-app .admin-section.live-chat-section .live-chat-list-top strong { overflow: hidden; color: var(--a-ink); font-size: 14px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+html body .admin-app .admin-section.live-chat-section .live-chat-list-top time { flex: none; color: var(--a-faint); font-size: 11px; }
+html body .admin-app .admin-section.live-chat-section .live-chat-list-email { overflow: hidden; color: var(--a-muted); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+html body .admin-app .admin-section.live-chat-section .live-chat-list-preview { display: -webkit-box; margin-top: 3px; overflow: hidden; color: var(--a-ink-2); font-size: 13px; line-height: 1.45; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+html body .admin-app .admin-section.live-chat-section .live-chat-badge { justify-self: start; margin-top: 7px; padding: 3px 8px; border: 0; border-radius: 999px; background: var(--a-surface-2); color: var(--a-muted); font-size: 10.5px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; }
+html body .admin-app .admin-section.live-chat-section .live-chat-list-item.selected .live-chat-badge { background: var(--a-surface); }
+html body .admin-app .admin-section.live-chat-section .live-chat-badge.waiting { background: var(--a-amber-soft); color: var(--a-amber); }
+html body .admin-app .admin-section.live-chat-section .live-chat-badge.human { background: var(--a-blue-soft); color: var(--a-blue); }
+html body .admin-app .admin-section.live-chat-section .live-chat-badge.resolved { background: var(--a-green-soft); color: var(--a-green); }
+
+/* conversation */
+html body .admin-app .admin-section.live-chat-section .live-chat-detail { background: var(--a-canvas); }
+html body .admin-app .admin-section.live-chat-section .live-chat-detail-header { flex: none; display: flex; flex-direction: row; align-items: center; justify-content: flex-start; gap: 12px; margin: 0; padding: 14px var(--lc-pad); border: 0; border-bottom: 1px solid var(--a-line); background: var(--a-surface); }
+html body .admin-app .admin-section.live-chat-section .live-chat-detail-header .live-chat-avatar { width: 44px; height: 44px; font-size: 16px; }
+html body .admin-app .admin-section.live-chat-section .live-chat-detail-who { min-width: 0; flex: 1; }
+html body .admin-app .admin-section.live-chat-section .live-chat-detail-who .admin-kicker { margin: 0 0 2px; font-size: 10.5px; letter-spacing: .12em; }
+html body .admin-app .admin-section.live-chat-section .live-chat-detail-who h2 { margin: 0; overflow: hidden; color: var(--a-ink); font-size: 17px; font-weight: 650; line-height: 1.25; letter-spacing: -.01em; text-overflow: ellipsis; white-space: nowrap; }
+html body .admin-app .admin-section.live-chat-section .live-chat-detail-who a { display: block; overflow: hidden; color: var(--a-muted); font-size: 12.5px; text-decoration: none; text-overflow: ellipsis; white-space: nowrap; }
+html body .admin-app .admin-section.live-chat-section .live-chat-detail-who a:hover { color: var(--a-red); text-decoration: underline; }
+html body .admin-app .admin-section.live-chat-section .live-chat-detail-actions { flex: none; display: flex; flex-wrap: nowrap; justify-content: flex-end; gap: 8px; }
+html body .admin-app .admin-section.live-chat-section .live-chat-detail-actions :is(.admin-primary, .admin-secondary, .admin-quiet) { min-height: 38px; padding-inline: 16px; font-size: 13px; white-space: nowrap; }
+html body .admin-app .admin-section.live-chat-section .live-chat-back { display: none; width: 38px; height: 38px; flex: none; place-items: center; padding: 0; border: 1px solid var(--a-line); border-radius: 50%; background: var(--a-surface); color: var(--a-ink); cursor: pointer; }
+html body .admin-app .admin-section.live-chat-section .live-chat-back svg { width: 18px; height: 18px; }
+
+html body .admin-app .admin-section.live-chat-section .live-chat-transcript { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 10px; overflow-y: auto; padding: 18px var(--lc-pad); scrollbar-width: thin; }
+html body .admin-app .admin-section.live-chat-section .live-chat-transcript > :first-child { margin-top: auto; }
+html body .admin-app .admin-section.live-chat-section .live-chat-message { width: auto; max-width: min(74%, 620px); align-self: flex-end; margin: 0; padding: 10px 14px; border: 1px solid var(--a-line); border-radius: 16px 16px 4px 16px; background: var(--a-surface); box-shadow: none; text-align: left; }
+html body .admin-app .admin-section.live-chat-section .live-chat-message.visitor { align-self: flex-start; margin: 0; border-radius: 16px 16px 16px 4px; background: var(--a-surface); border-color: var(--a-line-strong); }
+html body .admin-app .admin-section.live-chat-section .live-chat-message.bot { background: var(--a-surface-2); }
+html body .admin-app .admin-section.live-chat-section .live-chat-message.operator { border-color: transparent; background: var(--a-red); }
+html body .admin-app .admin-section.live-chat-section .live-chat-message.system { align-self: center; max-width: 86%; padding: 6px 12px; border: 0; border-radius: 999px; background: var(--a-amber-soft); text-align: center; }
+html body .admin-app .admin-section.live-chat-section .live-chat-message > span { display: block; margin: 0 0 3px; color: var(--a-muted); font-size: 11px; font-weight: 600; letter-spacing: .02em; }
+html body .admin-app .admin-section.live-chat-section .live-chat-message.visitor > span { color: var(--a-red); }
+html body .admin-app .admin-section.live-chat-section .live-chat-message p { margin: 0; color: var(--a-ink); font-size: 14px; line-height: 1.55; overflow-wrap: anywhere; white-space: pre-wrap; }
+html body .admin-app .admin-section.live-chat-section .live-chat-message time { display: block; margin-top: 4px; color: var(--a-faint); font-size: 10.5px; text-align: right; }
+html body .admin-app .admin-section.live-chat-section .live-chat-message.visitor time { text-align: left; }
+html body .admin-app .admin-section.live-chat-section .live-chat-message.operator :is(span, p, time) { color: #fff; }
+html body .admin-app .admin-section.live-chat-section .live-chat-message.operator time { opacity: .8; }
+html body .admin-app .admin-section.live-chat-section .live-chat-message.system > span { display: none; }
+html body .admin-app .admin-section.live-chat-section .live-chat-message.system p { color: var(--a-amber); font-size: 12px; }
+html body .admin-app .admin-section.live-chat-section .live-chat-message.system time { display: none; }
+html body .admin-app .admin-section.live-chat-section .live-chat-empty { flex: 1; min-height: 0; display: grid; place-items: center; align-content: center; gap: 10px; padding: 24px; color: var(--a-muted); font-size: 14px; text-align: center; }
+
+/* reply box and hints stay pinned to the bottom */
+html body .admin-app .admin-section.live-chat-section .live-chat-reply { flex: none; display: flex; align-items: flex-end; gap: 10px; margin: 0; padding: 12px var(--lc-pad); border: 0; border-top: 1px solid var(--a-line); background: var(--a-surface); }
+html body .admin-app .admin-section.live-chat-section .live-chat-reply textarea { flex: 1; min-width: 0; min-height: 44px; max-height: 140px; padding: 11px 14px; resize: none; border: 1px solid var(--a-line-strong); border-radius: 14px; background: var(--a-surface-2); color: var(--a-ink); font-size: 14px; line-height: 1.45; }
+html body .admin-app .admin-section.live-chat-section .live-chat-reply textarea:focus { outline: 0; border-color: var(--a-red); box-shadow: var(--a-ring); }
+html body .admin-app .admin-section.live-chat-section .live-chat-reply .admin-primary { flex: none; min-height: 44px; padding-inline: 18px; }
+html body .admin-app .admin-section.live-chat-section .live-chat-hint { flex: none; margin: 0; padding: 13px var(--lc-pad); border: 0; border-top: 1px solid var(--a-line); background: var(--a-surface); color: var(--a-muted); font-size: 13px; line-height: 1.45; text-align: center; }
+html body .admin-app .admin-section.live-chat-section .live-chat-detail > .admin-notice { flex: none; margin: 0; border-radius: 0; border-inline: 0; border-bottom: 0; }
+
+@media (max-width: 1180px) {
+  html body .admin-app .admin-section.live-chat-section .live-chat-layout { grid-template-columns: 290px minmax(0, 1fr); }
+}
+@media (max-width: 860px) {
+  /* two screens: the list, then the conversation */
+  html body .admin-app .admin-section.live-chat-section .live-chat-layout { --lc-pad: 14px; grid-template-columns: minmax(0, 1fr); height: max(420px, calc(100dvh - var(--live-chat-offset, 300px) - 22px)); }
+  html body .admin-app .admin-section.live-chat-section .live-chat-layout .live-chat-queue { border-right: 0; }
+  html body .admin-app .admin-section.live-chat-section .live-chat-layout:not(.has-selection) .live-chat-detail { display: none; }
+  html body .admin-app .admin-section.live-chat-section .live-chat-layout.has-selection .live-chat-queue { display: none; }
+  html body .admin-app .admin-section.live-chat-section .live-chat-back { display: grid; }
+  html body .admin-app .admin-section.live-chat-section .live-chat-detail-header { flex-wrap: wrap; row-gap: 10px; }
+  html body .admin-app .admin-section.live-chat-section .live-chat-detail-header .live-chat-avatar { width: 38px; height: 38px; }
+  html body .admin-app .admin-section.live-chat-section .live-chat-detail-actions { width: 100%; justify-content: stretch; }
+  html body .admin-app .admin-section.live-chat-section .live-chat-detail-actions > * { flex: 1; }
+  html body .admin-app .admin-section.live-chat-section .live-chat-message { max-width: 86%; }
+  html body .admin-app .admin-section.live-chat-section .chat-ai-status > div { display: block; }
+  html body .admin-app .admin-section.live-chat-section .chat-ai-status p { display: none; }
+  html body .admin-app .admin-section.live-chat-section .admin-section-heading > div > p:not(.admin-kicker) { display: none; }
+  /* an open conversation gets the whole screen: the page title and status line step aside */
+  html body .admin-app .admin-section.live-chat-section:has(.live-chat-layout.has-selection) :is(.admin-section-heading, .chat-ai-status) { display: none; }
+  html body .admin-app .admin-section.live-chat-section .live-chat-reply { flex-direction: row; flex-wrap: nowrap; align-items: flex-end; }
+  html body .admin-app .admin-section.live-chat-section .live-chat-reply textarea { width: auto; min-width: 0; flex: 1 1 0; font-size: 16px; }
+  html body .admin-app .admin-section.live-chat-section .live-chat-reply .admin-primary { width: auto; flex: none; padding-inline: 16px; }
+}

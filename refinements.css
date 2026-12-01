@@ -1075,3 +1075,193 @@ html.motion-ready #root .portfolio-app :is(.project-card, .post-card, .journal-p
 @media (prefers-reduced-motion: reduce) {
   #root .portfolio-app .scroll-progress { transition: none; }
 }
+
+/* Form checks and press feedback on the public site */
+#root .portfolio-app .inquiry-form { position: relative; }
+#root .portfolio-app .inquiry-form .field-error, #root .portfolio-app .chat-contact-form .field-error { display: flex; flex-wrap: wrap; margin: 6px 0 0; color: #ff6b5b; font-size: 13px; font-weight: 600; }
+#root .portfolio-app[data-theme="light"] .inquiry-form .field-error, #root .portfolio-app[data-theme="light"] .chat-contact-form .field-error { color: #c9341f; }
+#root .portfolio-app .chat-contact-form .field-error { margin: -4px 0 6px; }
+#root .portfolio-app .field-counter { margin-left: auto; padding-left: 10px; color: var(--muted, #8f8a8c); font-size: 12px; font-weight: 600; letter-spacing: 0; text-transform: none; }
+#root .portfolio-app .field-counter.is-ok { color: #4fd08f; }
+#root .portfolio-app .inquiry-form .field-label { display: flex; align-items: baseline; }
+#root .portfolio-app .chat-panel { isolation: isolate; }
+/* "scale" is separate from "transform", so it never disturbs how a button is positioned. */
+#root .portfolio-app :is(button, .hero-cta, a[class*="button"], a[class*="cta"]):not(:disabled):active { scale: .97; }
+#root .portfolio-app :is(button, .hero-cta, a[class*="button"], a[class*="cta"]) { transition: scale .12s ease, translate .35s cubic-bezier(.16, 1, .3, 1), var(--btn-transition, background-color .2s ease, border-color .2s ease, color .2s ease, box-shadow .2s ease, transform .2s ease, opacity .2s ease); }
+
+/* =====================================================================
+   Chat: formatted replies, follow-up suggestions, phone layout
+   ===================================================================== */
+#root .portfolio-app .chat-rich { display: grid; gap: 9px; font-size: 13.5px; line-height: 1.6; }
+#root .portfolio-app .chat-rich p { margin: 0; white-space: normal; }
+#root .portfolio-app .chat-rich ul, #root .portfolio-app .chat-rich ol { display: grid; gap: 5px; margin: 2px 0 0; padding-left: 18px; }
+#root .portfolio-app .chat-rich ul { list-style: none; padding-left: 4px; }
+#root .portfolio-app .chat-rich ul li { position: relative; padding-left: 15px; }
+#root .portfolio-app .chat-rich ul li::before { content: ''; position: absolute; top: .62em; left: 2px; width: 5px; height: 5px; border-radius: 50%; background: var(--accent, #d6423b); }
+#root .portfolio-app .chat-rich ol li::marker { color: var(--accent, #d6423b); font-weight: 700; }
+#root .portfolio-app .chat-rich strong { font-weight: 700; color: inherit; }
+#root .portfolio-app .chat-rich a { display: inline; margin: 0; color: var(--accent, #d6423b); font-size: inherit; font-weight: 600; text-decoration: underline; text-underline-offset: 2px; word-break: break-word; }
+#root .portfolio-app .chat-message .chat-message-link { display: inline-flex; align-items: center; gap: 6px; margin-top: 10px; padding: 6px 11px; border: 1px solid currentColor; border-radius: 999px; font-size: 12px; font-weight: 700; text-decoration: none; }
+#root .portfolio-app .chat-message .chat-message-link:hover { background: color-mix(in srgb, var(--accent, #d6423b) 12%, transparent); }
+#root .portfolio-app .chat-message.assistant { max-width: 100%; }
+
+#root .portfolio-app .chat-suggestions { display: flex; flex-wrap: wrap; gap: 7px; margin: 2px 0 4px 38px; animation: chat-suggest-in .35s cubic-bezier(.16, 1, .3, 1) both; }
+#root .portfolio-app .chat-suggestions button { padding: 8px 12px; border: 1px solid color-mix(in srgb, var(--accent, #d6423b) 45%, transparent); border-radius: 999px; background: transparent; color: var(--accent, #d6423b); font: 600 12px/1.3 var(--sans, sans-serif); text-align: left; cursor: pointer; transition: background-color .15s ease, scale .12s ease; }
+#root .portfolio-app .chat-suggestions button:hover { background: color-mix(in srgb, var(--accent, #d6423b) 12%, transparent); }
+@keyframes chat-suggest-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+
+/* Phones: the chat becomes a full-screen sheet sized to the visible area, so the
+   keyboard shrinks it instead of pushing it off screen. */
+@media (max-width: 640px) {
+  html.chat-sheet-open, html.chat-sheet-open body { overflow: hidden !important; overscroll-behavior: none; }
+  html.chat-sheet-open #root .portfolio-app .chat-panel {
+    position: fixed !important; top: var(--chat-vt, 0px) !important; right: 0 !important; bottom: auto !important; left: 0 !important;
+    width: 100% !important; max-width: none !important; height: var(--chat-vh, 100dvh) !important; min-height: 0 !important; max-height: none !important;
+    display: flex !important; flex-direction: column; margin: 0 !important; border: 0 !important; border-radius: 0 !important; transform: none !important; z-index: 2147482000;
+  }
+  html.chat-sheet-open #root .portfolio-app .chat-panel > header.chat-panel-header { flex: 0 0 auto; min-height: 0; padding-top: max(12px, env(safe-area-inset-top)); }
+  html.chat-sheet-open #root .portfolio-app .chat-panel :is(.chat-home, .chat-history, .chat-conversation, .chat-contact-screen, .chat-help-screen) { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+  html.chat-sheet-open #root .portfolio-app .chat-panel .chat-form { flex: 0 0 auto; }
+  html.chat-sheet-open #root .portfolio-app .chat-panel .chat-tabs { flex: 0 0 auto; padding-bottom: env(safe-area-inset-bottom); }
+  html.chat-sheet-open #root .portfolio-app .chat-launcher { display: none !important; }
+  /* 16px stops iPhones zooming the page when the field is tapped. */
+  #root .portfolio-app .chat-panel :is(input, textarea, select) { font-size: 16px !important; }
+  #root .portfolio-app .chat-suggestions { margin-left: 0; }
+}
+@media (max-width: 640px) {
+  /* The full-screen chat sits above the site header and everything else. */
+  html.chat-sheet-open #root .portfolio-app .chat-widget { z-index: 2147482000 !important; }
+  html.chat-sheet-open #root .portfolio-app .site-header { visibility: hidden; }
+}
+@media (max-width: 640px) {
+  html.chat-sheet-open.chat-keyboard-open #root .portfolio-app .chat-panel .chat-tabs { display: none !important; }
+}
+
+/* Contact form: budget picker */
+#root .portfolio-app .inquiry-form .budget-field { min-width: 0; margin: 0; padding: 0; border: 0; }
+#root .portfolio-app .inquiry-form .budget-field legend { display: flex; align-items: baseline; gap: 6px; margin-bottom: 10px; padding: 0; }
+#root .portfolio-app .budget-options { display: flex; flex-wrap: wrap; gap: 8px; }
+#root .portfolio-app .budget-option { position: relative; display: inline-flex; margin: 0; cursor: pointer; }
+#root .portfolio-app .budget-option input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+#root .portfolio-app .budget-option span { display: inline-flex; align-items: center; min-height: 40px; padding: 0 15px; border: 1px solid var(--line, #3a3437); border-radius: 999px; background: transparent; color: var(--ink, #f5f3f2); font-size: 14px; font-weight: 600; white-space: nowrap; transition: border-color .15s ease, background-color .15s ease, color .15s ease, scale .12s ease; }
+#root .portfolio-app .budget-option:hover span { border-color: var(--accent, #d6423b); }
+#root .portfolio-app .budget-option input:focus-visible + span { outline: 2px solid var(--accent, #d6423b); outline-offset: 2px; }
+#root .portfolio-app .budget-option.is-selected span { border-color: var(--accent, #d6423b); background: var(--accent, #d6423b); color: #fff; }
+#root .portfolio-app .budget-option:active span { scale: .97; }
+#root .portfolio-app .budget-hint { display: block; margin-top: 8px; color: var(--muted, #8f8a8c); font-size: 12.5px; line-height: 1.5; }
+@media (max-width: 560px) {
+  #root .portfolio-app .budget-option span { min-height: 38px; padding: 0 12px; font-size: 13px; }
+}
+#root .portfolio-app .budget-option.is-custom span { gap: 7px; border-style: dashed; }
+#root .portfolio-app .budget-option.is-custom.is-selected span { border-style: solid; }
+#root .portfolio-app .budget-option.is-custom svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+#root .portfolio-app .budget-custom { margin-top: 12px; animation: chat-suggest-in .3s cubic-bezier(.16, 1, .3, 1) both; }
+#root .portfolio-app .budget-custom input { width: min(420px, 100%); }
+/* The budget heading matches the other field labels. */
+#root .portfolio-app .inquiry-form .budget-field legend { color: inherit; font: inherit; font-size: 12px; font-weight: 600; }
+#root .portfolio-app .contact-form-area .inquiry-form .budget-field { color: #d1c9c8; }
+#root .portfolio-app[data-theme="light"] .contact-form-area .inquiry-form .budget-field { color: inherit; }
+/* Custom budget: currency + amount */
+#root .portfolio-app .budget-custom-row { display: grid; grid-template-columns: minmax(0, 260px) minmax(0, 240px); gap: 10px; }
+#root .portfolio-app .budget-custom-row label { min-width: 0; margin: 0; }
+#root .portfolio-app .budget-currency select { width: 100%; }
+#root .portfolio-app .budget-amount { position: relative; display: block; }
+#root .portfolio-app .budget-amount-symbol { position: absolute; top: 50%; left: 14px; transform: translateY(-50%); color: var(--muted, #8f8a8c); font-weight: 700; pointer-events: none; }
+#root .portfolio-app .budget-amount input { width: 100% !important; font-variant-numeric: tabular-nums; }
+#root .portfolio-app .budget-hint strong { color: var(--ink, #f5f3f2); }
+@media (max-width: 560px) {
+  #root .portfolio-app .budget-custom-row { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* Every red split button: the diagonal slash is see-through (like the header button),
+   so it shows the background of whatever section the button sits on, in both themes. */
+#root .portfolio-app .shared-action-button::before,
+#root .portfolio-app .project-button::before,
+#root .portfolio-app[data-theme="light"] .shared-action-button::before,
+#root .portfolio-app[data-theme="light"] .project-button::before,
+#root .portfolio-app[data-theme="light"] .hero .shared-action-button--hero::before,
+#root .portfolio-app[data-theme="light"] .site-header .site-nav .nav-actions .shared-action-button::before {
+  background-color: transparent !important;
+  background-image: url('/assets/antux/button-brand-red-cut.svg') !important;
+}
+
+/* =====================================================================
+   Custom cursor, tilt, magnetic buttons and scroll blur (mouse devices only)
+   ===================================================================== */
+@media (hover: hover) and (pointer: fine) {
+  html.has-custom-cursor, html.has-custom-cursor * { cursor: none !important; }
+  /* Text fields keep the normal text cursor so typing feels familiar. */
+  html.has-custom-cursor :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), textarea, [contenteditable="true"]) { cursor: text !important; }
+  html.has-custom-cursor iframe { cursor: auto !important; }
+}
+#root .portfolio-app .site-cursor { position: fixed; top: 0; left: 0; z-index: 2147483600; pointer-events: none; opacity: 0; transition: opacity .2s ease-out; }
+#root .portfolio-app .site-cursor.is-visible { opacity: 1; }
+#root .portfolio-app .site-cursor.is-text { opacity: 0; }
+#root .portfolio-app .site-cursor > span { position: absolute; top: 0; left: 0; will-change: transform; }
+#root .portfolio-app .site-cursor-dot::before { content: ''; position: absolute; top: -4px; left: -4px; width: 8px; height: 8px; border-radius: 50%; background: var(--accent, #d6423b); box-shadow: 0 0 0 1.5px rgba(255, 255, 255, .55); transition: scale .2s ease, opacity .2s ease; }
+#root .portfolio-app .site-cursor-ring::before { content: ''; position: absolute; top: -19px; left: -19px; width: 38px; height: 38px; border: 1.5px solid color-mix(in srgb, var(--accent, #d6423b) 70%, transparent); border-radius: 50%; background: color-mix(in srgb, var(--accent, #d6423b) 0%, transparent); scale: .55; opacity: .55; transition: scale .28s cubic-bezier(.16, 1, .3, 1), opacity .2s ease, background-color .2s ease, border-color .2s ease; }
+#root .portfolio-app .site-cursor.is-active .site-cursor-ring::before { scale: 1.25; opacity: 1; background: color-mix(in srgb, var(--accent, #d6423b) 14%, transparent); }
+#root .portfolio-app .site-cursor.is-active .site-cursor-dot::before { scale: .6; }
+#root .portfolio-app .site-cursor.has-label .site-cursor-ring::before { scale: 1.7; background: color-mix(in srgb, var(--accent, #d6423b) 20%, transparent); }
+#root .portfolio-app .site-cursor.is-pressed .site-cursor-ring::before { scale: .85; }
+#root .portfolio-app .site-cursor-label { margin: 38px 0 0 -4px; padding: 5px 10px; border-radius: 999px; background: var(--accent, #d6423b); color: #fff; font: 700 11.5px/1.2 var(--sans, sans-serif); letter-spacing: .02em; white-space: nowrap; opacity: 0; scale: .8; transform-origin: 0 0; transition: opacity .18s ease, scale .22s cubic-bezier(.16, 1, .3, 1); }
+#root .portfolio-app .site-cursor.has-label .site-cursor-label { opacity: 1; scale: 1; }
+#root .portfolio-app .site-cursor-label:empty { display: none; }
+
+/* Tilt toward the cursor */
+#root .portfolio-app :is(.project-card, .pricing-card, .post-card, .journal-post-card, .hero-visual).is-tilting { transition: transform .18s ease-out, border-color .2s ease, box-shadow .2s ease; will-change: transform; }
+#root .portfolio-app :is(.project-card, .pricing-card, .post-card, .journal-post-card, .hero-visual) { transition: transform .5s cubic-bezier(.16, 1, .3, 1), border-color .2s ease, box-shadow .2s ease; }
+
+/* Motion blur while scrolling fast */
+#root .portfolio-app main.is-scroll-blurred { will-change: filter; }
+
+/* Hover state of the red split buttons: the slash stays see-through. */
+#root .portfolio-app .shared-action-button::after,
+#root .portfolio-app .project-button::after {
+  background-color: transparent !important;
+  background-image: url('/assets/antux/button-light-cut.svg') !important;
+  background-size: 100% 100% !important;
+}
+
+/* Hero role: a terminal-style line that types itself, replacing the pill badge. */
+#root .portfolio-app .hero .hero-role.hero-role-typed {
+  display: flex; align-items: baseline; gap: .55ch; width: auto; min-height: 1.35em; margin: 18px 0 0; padding: 0;
+  border: 0; border-radius: 0; background: none; box-shadow: none;
+  color: var(--text-primary, var(--ink)); font: 600 clamp(19px, 1.9vw, 27px)/1.35 var(--mono, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace); letter-spacing: -.01em; white-space: nowrap;
+}
+#root .portfolio-app .hero .hero-role.hero-role-typed::before { content: none; display: none; }
+#root .portfolio-app .hero .hero-role-prompt { color: var(--accent, #d6423b); font-weight: 700; }
+#root .portfolio-app .hero .hero-role-text { font: inherit; color: inherit; }
+#root .portfolio-app .hero .hero-role-caret { align-self: center; width: .58em; height: 1.05em; margin-left: -.2ch; background: var(--accent, #d6423b); animation: hero-caret-blink 1.05s steps(1) infinite; }
+@keyframes hero-caret-blink { 0%, 55% { opacity: 1; } 56%, 100% { opacity: 0; } }
+@media (max-width: 760px) {
+  #root .portfolio-app .hero .hero-role.hero-role-typed { margin-top: 14px; font-size: 17px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  #root .portfolio-app .hero .hero-role-caret { animation: none; }
+}
+#root .portfolio-app .hero .hero-role.hero-role-typed { justify-content: flex-start; align-self: flex-start; margin: 16px 0 22px; text-align: left; }
+#root .portfolio-app .hero .hero-role.hero-role-typed .hero-role-prompt { color: var(--accent, #d6423b) !important; font-weight: 700; }
+#root .portfolio-app .hero .hero-role.hero-role-typed .hero-role-caret { background: var(--accent, #d6423b) !important; flex: 0 0 auto; }
+@media (max-width: 760px) {
+  #root .portfolio-app .hero .hero-role.hero-role-typed { margin: 12px 0 18px; }
+}
+
+/* =====================================================================
+   Project boards: several clean screens composed on a branded backdrop
+   ===================================================================== */
+/* Cards show the whole board (it is designed at this shape), never cropped. */
+#root .portfolio-app .project-grid > .project-card > .project-cover { aspect-ratio: 1752 / 1290; overflow: hidden; }
+#root .portfolio-app .project-grid > .project-card > .project-cover img { width: 100%; height: 100%; object-fit: cover; object-position: center; }
+/* Project page: the wide board fills the frame edge to edge, with no browser bar. */
+#root .portfolio-app .cs-cover.is-board { border: 0; border-radius: clamp(18px, 2.4vw, 32px); background: transparent; }
+#root .portfolio-app .cs-cover.is-board img { aspect-ratio: 16 / 9; object-fit: cover; object-position: center; }
+/* Individual screens in a tidy two-column grid. */
+#root .portfolio-app .cs-gallery { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(14px, 2vw, 24px); }
+#root .portfolio-app .cs-gallery .cs-shot { flex: none; width: 100%; border-radius: 14px; }
+#root .portfolio-app .cs-gallery .cs-shot img { display: block; width: 100%; height: auto; aspect-ratio: 16 / 10; object-fit: cover; object-position: top center; }
+#root .portfolio-app .cs-gallery .cs-shot.is-portrait { max-width: 360px; justify-self: center; }
+#root .portfolio-app .cs-gallery .cs-shot.is-portrait img { aspect-ratio: auto; }
+@media (max-width: 640px) {
+  #root .portfolio-app .cs-gallery { grid-template-columns: minmax(0, 1fr); }
+}

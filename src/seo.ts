@@ -39,10 +39,6 @@ export function staticPageMeta(path: string, content: Record<string, any> = {}):
       title: seo.title || DEFAULT_HOME_TITLE,
       description: plainSummary(seo.description || homepage.description || DEFAULT_HOME_DESCRIPTION),
     };
-    case '/services': return {
-      title: 'Web Design & WordPress Development Services',
-      description: 'Website design, WordPress development, frontend engineering, e-commerce and custom web development, scoped around what your project needs.',
-    };
     case '/projects': return {
       title: 'Web Design & Development Projects',
       description: 'Website design, e-commerce and frontend development projects, with the thinking and decisions behind each build.',
@@ -125,7 +121,7 @@ export function buildPageSchema({ path, baseUrl, content = {}, project = null, p
     ...(service.summary || service.description ? { description: plainSummary(service.summary || service.description, 300) } : {}),
     serviceType: service.title,
     provider: { '@id': ownerId },
-    url: `${baseUrl}/services`,
+    url: `${baseUrl}/#services`,
   }));
 
   if (path === '/') {
@@ -177,7 +173,8 @@ export function buildPageSchema({ path, baseUrl, content = {}, project = null, p
       const type = path === '/about' ? 'AboutPage' : path === '/contact' ? 'ContactPage' : path === '/projects' || path === '/blog' ? 'CollectionPage' : 'WebPage';
       graph.push({ '@type': type, '@id': `${pageUrl}#webpage`, url: pageUrl, name: pageTitle(meta.title, brand), description: meta.description, isPartOf: { '@id': siteId }, about: { '@id': ownerId } });
     }
-    if (path === '/services') graph.push(...serviceNodes());
+    // Service structured data now lives on the homepage, where the services are listed.
+    if (path === '/') graph.push(...serviceNodes());
   }
 
   const crumbs = breadcrumb(baseUrl, path, project?.title || post?.title || '');

@@ -1,3 +1,4 @@
+import { getAdminPath, isAdminPath } from './adminPath.ts';
 import express from 'express';
 import type { Request } from 'express';
 import helmet from 'helmet';
@@ -26,15 +27,19 @@ export function createApp({ production = process.env.NODE_ENV === 'production', 
   }));
   app.use(express.json({ limit: '120kb', strict: true }));
   app.use('/api', createApiRouter());
+  // The standalone services page was retired; old links go to the homepage section.
+  app.get(['/services', '/services/'], (_req, res) => res.redirect(301, '/#services'));
   app.get('/robots.txt', (req, res) => {
     const baseUrl = getSiteBaseUrl(req);
-    res.type('text/plain').send(`User-agent: *\nAllow: /\nDisallow: /admin\nDisallow: /api/\nSitemap: ${baseUrl}/sitemap.xml\n`);
+    // A custom admin address is never listed here: robots.txt is public and would give it away.
+    const adminRule = getAdminPath() === 'admin' ? 'Disallow: /admin\n' : '';
+    res.type('text/plain').send(`User-agent: *\nAllow: /\n${adminRule}Disallow: /api/\nSitemap: ${baseUrl}/sitemap.xml\n`);
   });
   app.get('/sitemap.xml', (req, res) => {
     const baseUrl = getSiteBaseUrl(req);
     const settings = getSetting('features', {});
     const urls = [
-      '/', '/projects', '/services', '/about', '/blog', '/contact', '/privacy',
+      '/', '/projects', '/about', '/blog', '/contact', '/privacy',
       ...(settings.termsEnabled && settings.termsBody ? ['/terms'] : []),
       ...all("SELECT slug, updated_at FROM projects WHERE status = 'published' ORDER BY published_at DESC")
         .map((row) => [`/projects/${row.slug}`, row.updated_at]),
@@ -116,7 +121,7 @@ function getPageMetadata(req: Request): PageMetadata {
   if (fixed) page = { ...fixed, image: seo.socialImage, ...(path === '/' ? { canonicalUrl: `${baseUrl}/` } : {}) };
   else if (path === '/privacy') page = { title: privacy.title || 'Privacy notice', description: 'How project enquiries and assistant questions are handled.' };
   else if (path === '/terms' && features.termsEnabled && features.termsBody) page = { title: features.termsTitle || 'Terms', description: 'Terms for this site.' };
-  else if (path.startsWith('/admin')) page = { title: 'Admin', description: '', noindex: true };
+  else if (isAdminPath(path)) page = { title: 'Admin', description: '', noindex: true };
   else {
     let decodedPath = path;
     try { decodedPath = decodeURIComponent(path); } catch { /* Keep the unmatched path as-is. */ }
@@ -170,8 +175,6 @@ function renderSnapshot({ path, content, project, post, page }) {
       + section('How I work', (homepage.processSteps || []).length ? `<ol>${homepage.processSteps.map((step) => `<li><strong>${e(step.title)}</strong> — ${e(step.copy)}</li>`).join('')}</ol>` : '')
       + section('Frequently asked questions', faqs.map((faq) => `<h3>${e(faq.question)}</h3>${paragraphs(faq.answer)}`).join(''))
       + section('Writing', postLinks(content.recentPosts));
-  } else if (path === '/services') {
-    main = `<h1>${e(page.title)}</h1><p>${e(page.description)}</p>${servicesList()}${section('Selected work', projectLinks(content.featuredProjects))}`;
   } else if (path === '/projects') {
     main = `<h1>${e(page.title)}</h1><p>${e(page.description)}</p>${projectLinks(content.projects)}`;
   } else if (path === '/blog') {
@@ -194,7 +197,7 @@ function renderSnapshot({ path, content, project, post, page }) {
     main = `<article><h1>${e(post.title)}</h1>${published}${paragraphs(post.excerpt)}${post.bodyHtml || ''}</article>`;
   } else return '';
 
-  const nav = [['/', 'Home'], ['/services', 'Services'], ['/projects', 'Projects'], ['/about', 'About'], ['/blog', 'Blog'], ['/contact', 'Contact']]
+  const nav = [['/', 'Home'], ['/#services', 'Services'], ['/projects', 'Projects'], ['/about', 'About'], ['/blog', 'Blog'], ['/contact', 'Contact']]
     .map(([href, label]) => `<a href="${href}">${label}</a>`).join(' ');
   return `<noscript><div class="static-page"><header><a href="/"><strong>${e(brand)}</strong></a> <nav aria-label="Primary">${nav}</nav></header><main>${main}</main></div></noscript>`;
 }

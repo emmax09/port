@@ -1,5 +1,10 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { useScrollProgress, useScrollReveal } from './scrollReveal.ts';
+import { useSiteInteractions } from './interactions.ts';
+import { checkEmail, checkName, ProcessOverlay, useProcess } from './ProcessOverlay.tsx';
+import { ChatRichText } from './ChatRichText.tsx';
+import { cleanAmount, currencyOptions, currencySymbol, defaultCurrency, formatAmount } from './currency.ts';
+const siteTone = () => (typeof document !== 'undefined' && document.querySelector('.portfolio-app')?.getAttribute('data-theme') === 'light' ? 'light' : 'dark');
 import { apiRequest, prettyDate } from './api.ts';
 import SharedActionButton from './SharedActionButton.tsx';
 import { InlineRichText } from './RichText.tsx';
@@ -120,9 +125,14 @@ function Brand({ name = 'codecSTUDIO', footer = false, chat = false }) {
   const brandName = name || 'codecSTUDIO';
   const initial = brandName.slice(0, 1).toUpperCase();
   const remainder = brandName.slice(1);
-  const studioIndex = remainder.indexOf('STUDIO');
+  // Two-tone wordmark: the part from the first capital on ("STUDIO") is the accent.
+  // A three-word name (e.g. CodeByName) accents only the middle word.
+  const studioIndex = remainder.search(/[A-Z]/);
   const first = studioIndex > 0 ? remainder.slice(0, studioIndex) : remainder;
   const suffix = studioIndex > 0 ? remainder.slice(studioIndex) : '';
+  const middle = suffix.match(/^[A-Z][a-z]+(?=[A-Z][a-z])/)?.[0] || '';
+  const accent = middle || suffix;
+  const tail = middle ? suffix.slice(middle.length) : '';
   const markGradientId = `brand-mark-gradient-${footer ? 'footer' : chat ? 'chat' : 'header'}`;
   return (
     <a className={`brand${footer ? ' brand-footer' : ''}${chat ? ' brand-chat' : ''}`} href="/" aria-label={`${brandName}, home`}>
@@ -141,7 +151,7 @@ function Brand({ name = 'codecSTUDIO', footer = false, chat = false }) {
         ) : (
           <span className="brand-initial-letter" aria-hidden="true">{initial}</span>
         )}
-        <span className="brand-word"><strong>{first}</strong>{suffix && <span>{suffix}</span>}</span>
+        <span className="brand-word"><strong>{first}</strong>{accent && <span>{accent}</span>}{tail && <strong className="brand-word-tail">{tail}</strong>}</span>
       </span>
     </a>
   );
@@ -230,7 +240,7 @@ function Header({ content, pathname, theme, onToggleTheme }) {
             <div><span>codecSTUDIO</span><strong>Explore</strong></div>
             <button ref={closeMenuButton} className="mobile-nav-close" type="button" aria-label="Close navigation menu" onClick={dismissMenu}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" /></svg></button>
           </div>
-          <a href={home && content?.services?.length ? '#services' : '/services'} aria-current={pathname === '/services' ? 'page' : undefined} onClick={closeMenu}>Services</a>
+          <a href={home ? '#services' : '/#services'} onClick={closeMenu}>Services</a>
           <a href={home && content?.featuredProjects?.length ? '#portfolio' : '/projects'} aria-current={workActive ? 'page' : undefined} onClick={closeMenu}>Portfolio</a>
           <a href={resumeHref} onClick={closeMenu}>Resume</a>
           <a href={home && content?.services?.length ? '#pricing' : '/#pricing'} onClick={closeMenu}>Pricing</a>
@@ -268,13 +278,33 @@ function Hero({ content }) {
     label,
     url: profile.socials?.find((social) => social.label?.toLowerCase().includes(label.toLowerCase()))?.url || '',
   }));
-  const [roleIndex, setRoleIndex] = useState(0);
-  const activeRole = roleList[roleIndex % roleList.length] || 'Web Developer';
-
+  // The roles type themselves out like a terminal line: type, pause, delete, next.
+  const [typedRole, setTypedRole] = useState(roleList[0] || 'Web Developer');
   useEffect(() => {
-    if (roleList.length < 2 || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return undefined;
-    const timer = window.setInterval(() => setRoleIndex((current) => (current + 1) % roleList.length), 2800);
-    return () => window.clearInterval(timer);
+    const roles = roleKey.split('|').filter(Boolean);
+    if (!roles.length) return undefined;
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) { setTypedRole(roles[0]); return undefined; }
+    let index = 0; let length = 0; let deleting = false; let timer = 0;
+    const tick = () => {
+      const role = roles[index];
+      if (!deleting) {
+        length += 1;
+        setTypedRole(role.slice(0, length));
+        if (length >= role.length) {
+          if (roles.length < 2) return;
+          deleting = true; timer = window.setTimeout(tick, 1900); return;
+        }
+        timer = window.setTimeout(tick, 55 + Math.random() * 55);
+      } else {
+        length -= 1;
+        setTypedRole(role.slice(0, length));
+        if (length <= 0) { deleting = false; index = (index + 1) % roles.length; timer = window.setTimeout(tick, 320); return; }
+        timer = window.setTimeout(tick, 28);
+      }
+    };
+    setTypedRole('');
+    timer = window.setTimeout(tick, 700);
+    return () => window.clearTimeout(timer);
   }, [roleKey]);
 
   return (
@@ -282,7 +312,7 @@ function Hero({ content }) {
       <div className="hero-inner section-wrap">
         <div className="hero-copy">
           <h1 id="hero-title"><span className="hero-hello">Hey <img className="hero-wave" src="/assets/antux/hand-wave.png" alt="" aria-hidden="true" /></span> <span className="hero-name">I'm {ownerName}</span></h1>
-          <h2 className="hero-role"><span key={activeRole} aria-live="off">{activeRole}</span></h2>
+          <h2 className="hero-role hero-role-typed" aria-label={roleList.join(', ')}><span className="hero-role-prompt" aria-hidden="true">&gt;</span><span className="hero-role-text" aria-hidden="true">{typedRole}</span><span className="hero-role-caret" aria-hidden="true" /></h2>
           <p className="hero-summary">{heroDescriptionParts.map((part, index) => index % 2 === 1 ? <strong key={`hero-copy-${index}`}>{part}</strong> : part)}</p>
           <div className="hero-cta-row">
             <SharedActionButton variant="hero" href="#contact" label={home.primaryAction || 'Start a Project'} icon={<svg viewBox="0 0 24 24"><path d="M12 19V5m0 0 6 6m-6-6-6 6" /></svg>} />
@@ -323,6 +353,7 @@ function ArticleShareIcon({ kind }) {
 }
 
 function ArticleComments({ slug }) {
+  const { process: commentProcess, run: runComment } = useProcess();
   const [comments, setComments] = useState([]);
   const [loadState, setLoadState] = useState('loading');
   const [form, setForm] = useState({ name: '', email: '', comment: '', website: '' });
@@ -345,10 +376,13 @@ function ArticleComments({ slug }) {
 
   async function submit(event) {
     event.preventDefault();
+    if (commentProcess.open) return;
+    const problem = checkName(form.name) || checkEmail(form.email).error || (String(form.comment || '').trim().length < 2 ? 'Write a comment before posting.' : '');
+    if (problem) { setNotice({ type: 'error', text: problem }); return; }
     setBusy(true);
     setNotice({ type: '', text: '' });
     try {
-      await apiRequest(`/public/posts/${encodeURIComponent(slug)}/comments`, { method: 'POST', body: form });
+      await runComment({ title: 'Posting your comment', steps: ['Checking your comment', 'Sending it for review'], successTitle: 'Comment received', task: () => apiRequest(`/public/posts/${encodeURIComponent(slug)}/comments`, { method: 'POST', body: form }) });
       setForm((current) => ({ ...current, comment: '', website: '' }));
       setNotice({ type: 'success', text: 'Thanks for sharing your thoughts. Your comment will appear after review.' });
     } catch (error) {
@@ -365,7 +399,8 @@ function ArticleComments({ slug }) {
         {loadState === 'ready' && comments.length === 0 && <p className="article-comments-empty">No comments yet. Be the first to share a thought.</p>}
         {comments.map((item) => <article className="article-comment" key={item.id}><div className="article-comment-meta"><span className="article-comment-avatar" aria-hidden="true">{item.name.slice(0, 1).toUpperCase()}</span><strong>{item.name}</strong><time dateTime={item.createdAt}>{prettyDate(item.createdAt, { month: 'short', day: 'numeric', year: 'numeric' })}</time></div><p>{item.body}</p></article>)}
       </div>
-      <form className="article-comment-form" onSubmit={submit}>
+      <form className="article-comment-form" onSubmit={submit} noValidate>
+        <ProcessOverlay process={commentProcess} tone={siteTone()} />
         <div className="article-comment-fields">
           <label><span>Name</span><input type="text" name="name" autoComplete="name" minLength={2} maxLength={80} required value={form.name} onChange={(event) => change('name', event.target.value)} /></label>
           <label><span>Email</span><input type="email" name="email" autoComplete="email" maxLength={254} required value={form.email} onChange={(event) => change('email', event.target.value)} /></label>
@@ -736,24 +771,87 @@ function Footer({ content }) {
   return <footer className="site-footer"><div className="section-wrap footer-inner"><div className="footer-main"><Brand name={content.profile?.brandName || 'codecSTUDIO'} footer /><p>Thoughtful design. Clear communication. Solid builds.</p></div><div className="footer-bottom"><span>© {new Date().getFullYear()} {content.profile?.brandName || 'codecSTUDIO'}</span></div><div className="footer-contact">{email && <a href={`mailto:${email}`}>{email}</a>}{socials.map((item) => <a href={item.url} key={`${item.label}-${item.url}`} target="_blank" rel="noreferrer">{item.label} ↗</a>)}<a href="/privacy">Privacy</a>{content.features?.termsEnabled && <a href="/terms">Terms</a>}</div></div></footer>;
 }
 
+const INQUIRY_BUDGETS = ['Under $500', '$500 – $1,500', '$1,500 – $3,000', '$3,000 – $5,000', '$5,000 – $10,000', '$10,000+', 'Not sure yet'];
+const CUSTOM_BUDGET = 'Custom amount';
+
 function InquiryForm({ services }) {
   const [form, setForm] = useState({ name: '', email: '', projectType: '', budgetRange: '', timeline: '', message: '', website: '' });
   const [status, setStatus] = useState({ phase: 'idle', message: '' });
-  function update(event) { setForm((current) => ({ ...current, [event.target.name]: event.target.value })); }
+  const [errors, setErrors] = useState({ name: '', email: '', suggestion: '', message: '', budget: '' });
+  const [customBudget, setCustomBudget] = useState('');
+  const [budgetCurrency, setBudgetCurrency] = useState(() => defaultCurrency());
+  const currencyList = useMemo(() => currencyOptions(), []);
+  const customPreview = formatAmount(customBudget, budgetCurrency);
+  const customInputRef = useRef<HTMLInputElement>(null);
+  const { process, run } = useProcess();
+  const isCustomBudget = form.budgetRange === CUSTOM_BUDGET;
+  function chooseBudget(option) {
+    setForm((current) => ({ ...current, budgetRange: current.budgetRange === option ? '' : option }));
+    if (errors.budget) setErrors((current) => ({ ...current, budget: '' }));
+    if (option === CUSTOM_BUDGET && form.budgetRange !== CUSTOM_BUDGET) window.setTimeout(() => customInputRef.current?.focus(), 40);
+  }
+  function update(event) {
+    const { name, value } = event.target;
+    setForm((current) => ({ ...current, [name]: value }));
+    if (errors[name]) setErrors((current) => ({ ...current, [name]: '', ...(name === 'email' ? { suggestion: '' } : {}) }));
+  }
   async function submit(event) {
     event.preventDefault();
+    if (process.open) return;
+    const emailCheck = checkEmail(form.email);
+    const messageLength = form.message.trim().length;
+    const next = {
+      name: checkName(form.name), email: emailCheck.error, suggestion: emailCheck.suggestion || '',
+      message: !messageLength ? 'Tell me a little about your project.' : messageLength < 20 ? `Add a little more detail (${20 - messageLength} more character${20 - messageLength === 1 ? '' : 's'}).` : '',
+      budget: isCustomBudget && !customPreview ? 'Enter your budget amount.' : '',
+    };
+    setErrors(next);
+    if (next.name || next.email || next.message || next.budget) {
+      const formElement = event.currentTarget as HTMLFormElement;
+      formElement.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
+      return;
+    }
     setStatus({ phase: 'sending', message: '' });
     try {
-      await apiRequest('/public/inquiries', { method: 'POST', body: form });
-      setStatus({ phase: 'success', message: 'Thanks for getting in touch. Your enquiry has been received.' });
+      await run({ title: 'Sending your enquiry', steps: ['Checking your details', 'Sending your enquiry', 'Letting Emmanuel know'], successTitle: 'Enquiry sent', successMs: 900,
+        task: () => apiRequest('/public/inquiries', { method: 'POST', body: { ...form, name: form.name.trim(), email: form.email.trim(), budgetRange: isCustomBudget ? `${customPreview} (${budgetCurrency}, custom)` : form.budgetRange } }) });
+      setStatus({ phase: 'success', message: 'Thanks for getting in touch. Your enquiry has been received, and you’ll hear back soon.' });
       setForm({ name: '', email: '', projectType: '', budgetRange: '', timeline: '', message: '', website: '' });
+      setCustomBudget('');
     } catch (error) { setStatus({ phase: 'error', message: error.message }); }
   }
+  const fieldError = (key, id) => errors[key] ? <span className="field-error" id={id} role="alert">{key === 'email' && errors.suggestion ? <>Did you mean <button type="button" onClick={() => { setForm((current) => ({ ...current, email: errors.suggestion })); setErrors((current) => ({ ...current, email: '', suggestion: '' })); }}>{errors.suggestion}</button>?</> : errors[key]}</span> : null;
   return (
-    <form className="inquiry-form" onSubmit={submit}>
-      <div className="form-row"><label><span className="field-label">Name <span className="required-mark" aria-hidden="true">*</span></span><input name="name" autoComplete="name" required minLength={2} maxLength={120} value={form.name} onChange={update} /></label><label><span className="field-label">Email <span className="required-mark" aria-hidden="true">*</span></span><input name="email" type="email" autoComplete="email" required maxLength={254} value={form.email} onChange={update} /></label></div>
+    <form className="inquiry-form" onSubmit={submit} noValidate>
+      <ProcessOverlay process={process} tone={siteTone()} />
+      <div className="form-row"><label className={errors.name ? 'has-field-error' : ''}><span className="field-label">Name <span className="required-mark" aria-hidden="true">*</span></span><input name="name" autoComplete="name" required minLength={2} maxLength={120} value={form.name} onChange={update} aria-invalid={Boolean(errors.name)} aria-describedby={errors.name ? 'inquiry-name-error' : undefined} />{fieldError('name', 'inquiry-name-error')}</label><label className={errors.email ? 'has-field-error' : ''}><span className="field-label">Email <span className="required-mark" aria-hidden="true">*</span></span><input name="email" type="email" autoComplete="email" required maxLength={254} value={form.email} onChange={update} aria-invalid={Boolean(errors.email)} aria-describedby={errors.email ? 'inquiry-email-error' : undefined} />{fieldError('email', 'inquiry-email-error')}</label></div>
       <div className="form-row"><label><span className="field-label">Project type <span className="field-optional">Optional</span></span><select name="projectType" value={form.projectType} onChange={update}><option value="">Choose a service</option>{services.map((service) => <option value={service.title} key={service.id}>{service.title}</option>)}<option value="Other">Something else</option></select></label><label><span className="field-label">Timeline <span className="field-optional">Optional</span></span><select name="timeline" value={form.timeline} onChange={update}><option value="">Choose a timeline</option><option>Flexible</option><option>Within 1 month</option><option>1–3 months</option><option>3+ months</option></select></label></div>
-      <label><span className="field-label">Tell me about your project <span className="required-mark" aria-hidden="true">*</span></span><textarea name="message" required minLength={20} maxLength={4000} rows={6} value={form.message} onChange={update} /></label>
+      <fieldset className="budget-field">
+        <legend className="field-label">Budget <span className="field-optional">Optional · ranges in USD, or set your own in any currency</span></legend>
+        <div className="budget-options" role="radiogroup" aria-label="Project budget">
+          {[...INQUIRY_BUDGETS, CUSTOM_BUDGET].map((option) => <label key={option} className={`budget-option${form.budgetRange === option ? ' is-selected' : ''}${option === CUSTOM_BUDGET ? ' is-custom' : ''}`}>
+            <input type="radio" name="budgetRange" value={option} checked={form.budgetRange === option} onChange={() => {}} onClick={() => chooseBudget(option)} />
+            <span>{option === CUSTOM_BUDGET ? <><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16v4Z" /></svg>{option}</> : option}</span>
+          </label>)}
+        </div>
+        {isCustomBudget && <div className={`budget-custom${errors.budget ? ' has-field-error' : ''}`}>
+          <div className="budget-custom-row">
+            <label className="budget-currency"><span className="sr-only">Currency</span>
+              <select value={budgetCurrency} onChange={(event) => setBudgetCurrency(event.target.value)} aria-label="Currency">
+                <optgroup label="Popular">{currencyList.popular.map((item) => <option key={item.code} value={item.code}>{item.label}</option>)}</optgroup>
+                <optgroup label="All currencies">{currencyList.rest.map((item) => <option key={item.code} value={item.code}>{item.label}</option>)}</optgroup>
+              </select>
+            </label>
+            <label className="budget-amount"><span className="sr-only">Budget amount</span>
+              <span className="budget-amount-symbol" aria-hidden="true">{currencySymbol(budgetCurrency)}</span>
+              <input style={{ paddingLeft: `calc(18px + ${Math.max(1, currencySymbol(budgetCurrency).length)}ch)` }} id="inquiry-custom-budget" ref={customInputRef} type="text" inputMode="decimal" autoComplete="off" maxLength={20} value={customBudget} onChange={(event) => { setCustomBudget(cleanAmount(event.target.value)); if (errors.budget) setErrors((current) => ({ ...current, budget: '' })); }} placeholder="0" aria-invalid={Boolean(errors.budget)} aria-describedby={errors.budget ? 'inquiry-budget-error' : 'inquiry-budget-help'} />
+            </label>
+          </div>
+          {errors.budget ? <span className="field-error" id="inquiry-budget-error" role="alert">{errors.budget}</span> : <small className="budget-hint" id="inquiry-budget-help">{customPreview ? <>Your budget: <strong>{customPreview}</strong> ({budgetCurrency})</> : 'Pick your currency and enter the amount.'}</small>}
+        </div>}
+        {!isCustomBudget && <small className="budget-hint">A rough range is fine. It helps suggest the right approach; you’ll still get an exact quote.</small>}
+      </fieldset>
+      <label className={errors.message ? 'has-field-error' : ''}><span className="field-label">Tell me about your project <span className="required-mark" aria-hidden="true">*</span><span className={`field-counter${form.message.trim().length >= 20 ? ' is-ok' : ''}`} aria-hidden="true">{form.message.trim().length < 20 ? `${form.message.trim().length}/20 min` : `${form.message.length}/4000`}</span></span><textarea name="message" required minLength={20} maxLength={4000} rows={6} value={form.message} onChange={update} aria-invalid={Boolean(errors.message)} aria-describedby={errors.message ? 'inquiry-message-error' : undefined} />{fieldError('message', 'inquiry-message-error')}</label>
       <label className="honeypot" aria-hidden="true" tabIndex={-1}>Leave this field empty<input name="website" tabIndex={-1} autoComplete="off" value={form.website} onChange={update} /></label>
       <p className="form-privacy">Your details are used to respond to this enquiry. See the <a href="/privacy">privacy notice</a>.</p>
       <div className="form-submit"><SharedActionButton type="submit" disabled={status.phase === 'sending'} label={status.phase === 'sending' ? 'Sending…' : 'Send enquiry'} iconClassName="project-button-arrow-send" icon={<svg viewBox="0 0 24 24"><path d="M4 12h15m-6-6 6 6-6 6" /></svg>} />{status.message && <p className={`form-status ${status.phase}`} role="status">{status.message}</p>}</div>
@@ -926,7 +1024,10 @@ function ProjectDetailPage({ slug }) {
   const { data: project, state } = useLivePublicData(`/public/projects/${encodeURIComponent(slug)}`);
   usePageMeta(state === 'missing' ? 'Page not found' : project?.seoTitle || project?.title || 'Project', state === 'missing' ? 'This project is unavailable.' : plainSummary(project?.seoDescription || project?.summary), project?.canonicalUrl, project?.socialImage || project?.coverImage);
   const [viewer, setViewer] = useState(-1);
-  const images = project ? [project.coverImage, ...(project.gallery || [])].filter(Boolean) : [];
+  // A wide "board" (several screens composed on a branded backdrop) leads the page when the project has one.
+  const boardImage = project?.socialImage && project.socialImage !== project.coverImage ? project.socialImage : '';
+  const heroImage = boardImage || project?.coverImage || '';
+  const images = project ? [heroImage, ...(project.gallery || [])].filter(Boolean) : [];
   useEffect(() => {
     if (viewer < 0) return undefined;
     const onKey = (event) => {
@@ -949,7 +1050,7 @@ function ProjectDetailPage({ slug }) {
     ['How it was built', project.decisions],
   ].filter(([, text]) => text);
   const paragraphs = (text) => String(text).split(/\n{2,}/).map((part) => part.trim()).filter(Boolean);
-  const galleryOffset = project.coverImage ? 1 : 0;
+  const galleryOffset = heroImage ? 1 : 0;
   const arrow = <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7M8 7h9v9" /></svg>;
   return <main id="main" className="case-study cs-page section-wrap">
     <header className="cs-hero">
@@ -973,9 +1074,9 @@ function ProjectDetailPage({ slug }) {
       </div>
     </header>
 
-    {project.coverImage && <button type="button" className="cs-cover" onClick={() => setViewer(0)} aria-label="View the cover screenshot larger">
-      <span className="cs-browser-bar" aria-hidden="true"><i /><i /><i /><span>{host || project.title}</span></span>
-      <img src={project.coverImage} alt={project.coverAlt || ''} />
+    {heroImage && <button type="button" className={`cs-cover${boardImage ? ' is-board' : ''}`} onClick={() => setViewer(0)} aria-label="View the project screens larger">
+      {!boardImage && <span className="cs-browser-bar" aria-hidden="true"><i /><i /><i /><span>{host || project.title}</span></span>}
+      <img src={heroImage} alt={project.coverAlt || ''} />
       <span className="cs-zoom-hint" aria-hidden="true">Click to enlarge</span>
     </button>}
 
@@ -986,7 +1087,7 @@ function ProjectDetailPage({ slug }) {
     </div>}
 
     {project.gallery?.length > 0 && <section className="cs-gallery-wrap" aria-labelledby="cs-gallery-title">
-      <div className="cs-gallery-head"><h2 id="cs-gallery-title">More screens</h2><p>Click any screen to view it full size.</p></div>
+      <div className="cs-gallery-head"><h2 id="cs-gallery-title">{boardImage ? 'Screen by screen' : 'More screens'}</h2><p>Click any screen to view it full size.</p></div>
       <div className="cs-gallery">{project.gallery.map((src, index) => <button type="button" className="cs-shot" key={src} onClick={() => setViewer(index + galleryOffset)} aria-label={`View screen ${index + 1} full size`}>
         <img src={src} alt={`${project.title} screen ${index + 1}`} loading="lazy" onLoad={(event) => { const image = event.currentTarget; image.parentElement?.classList.toggle('is-portrait', image.naturalHeight > image.naturalWidth); }} />
       </button>)}</div>
@@ -1181,57 +1282,6 @@ function AboutPage({ content }) {
   return <main id="main" className="public-page"><AboutSection content={content} compact /><PageSchema /><div className="about-details section-wrap">{profile.role && <div><span>FOCUS</span><p>{profile.role}</p></div>}{profile.location && <div><span>LOCATION</span><p>{profile.location}</p></div>}{profile.resumeUrl && <div><span>RÉSUMÉ</span><p><a href={profile.resumeUrl} target="_blank" rel="noreferrer">View résumé ↗</a></p></div>}{profile.email && <div><span>CONTACT</span><p><a href={`mailto:${profile.email}`}>{profile.email} ↗</a></p></div>}</div><ServicesSection services={content.services} compact /></main>;
 }
 
-function ServicesPage({ content }) {
-  useStaticPageMeta('/services');
-  const processSteps = content.homepage?.processSteps?.length ? content.homepage.processSteps : [
-    { title: 'Get clear on the goal', copy: 'We start with your audience, priorities, content, and what the website needs to make easier.' },
-    { title: 'Shape the experience', copy: 'Page structure and visual direction come together around the people who will use the site.' },
-    { title: 'Build it carefully', copy: 'The approved direction becomes a responsive site, with the right tools for its content and features.' },
-    { title: 'Prepare for launch', copy: 'We review the details, make final refinements, and get the site ready to meet its audience.' },
-  ];
-  const selectedProjects = (content.featuredProjects?.length ? content.featuredProjects : content.projects || []).slice(0, 2);
-  return <main id="main" className="public-page services-page">
-    <section className="services-page-intro" aria-labelledby="services-page-title">
-      <div className="services-page-intro-inner section-wrap">
-        <div className="services-page-intro-copy">
-          <p className="eyebrow">SERVICES / DESIGN &amp; DEVELOPMENT</p>
-          <h1 id="services-page-title">From first sketch<br />to custom build<span>.</span></h1>
-          <p>Design, frontend engineering, WordPress, and custom development—brought together around what your website actually needs.</p>
-        </div>
-        <aside className="services-page-note" aria-label="How the services come together">
-          <p className="eyebrow">DESIGN · BUILD · GROW</p>
-          <p>Clear thinking and careful engineering for your next step online.</p>
-          <span><strong>{String(content.services?.length || 0).padStart(2, '0')}</strong> focused services</span>
-        </aside>
-      </div>
-    </section>
-    <ServicesSection services={content.services} compact />
-    <section className="services-process-section" aria-labelledby="services-process-title">
-      <div className="section-wrap services-process-inner">
-        <header className="services-process-heading">
-          <p className="eyebrow">A considered process</p>
-          <h2 id="services-process-title">Clear steps. Better decisions<span>.</span></h2>
-          <p>Good websites come from asking the right questions, making the work visible, and checking the details at every stage.</p>
-        </header>
-        <ol className="services-process-list">
-          {processSteps.slice(0, 4).map((step, index) => <li key={`${step.title}-${index}`}>
-            <span className="services-process-number">{String(index + 1).padStart(2, '0')}</span>
-            <div><h3>{step.title}</h3><p>{step.copy}</p></div>
-            <span className="services-process-arrow" aria-hidden="true">↗</span>
-          </li>)}
-        </ol>
-      </div>
-    </section>
-    {selectedProjects.length > 0 && <ProjectsSection projects={selectedProjects} className="services-featured-work" />}
-    <section className="services-page-closing" aria-labelledby="services-closing-title">
-      <div className="section-wrap services-page-closing-inner">
-        <div><p className="eyebrow">Have a project in mind?</p><h2 id="services-closing-title">Let’s work out what your website needs<span>.</span></h2><p>Share the goal, the rough idea, or the problem you want to solve. We can find a practical next step together.</p></div>
-        <SharedActionButton href="/contact" label="Tell me about your project" iconClassName="project-button-arrow-diagonal" />
-      </div>
-    </section>
-  <PageSchema /></main>;
-}
-
 function PrivacyPage() {
   const { data: notice, state } = useLivePublicData('/public/privacy');
   usePageMeta(notice?.title || 'Privacy notice', 'How project enquiries and assistant questions are handled.');
@@ -1257,7 +1307,7 @@ function ChatGlyph({ close = false }) {
     : <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11.5a7.5 7.5 0 0 1-7.5 7.5H7l-3 2v-9.5a7.5 7.5 0 0 1 7.5-7.5h1A7.5 7.5 0 0 1 20 11.5Z" /><path d="M8.5 10.5h7m-7 3h5" /></svg>;
 }
 
-type ChatMessage = { role: 'visitor' | 'assistant' | 'system'; text: string; sender?: 'bot' | 'operator' | 'system'; sequence?: number; streaming?: boolean; link?: string; linkLabel?: string };
+type ChatMessage = { role: 'visitor' | 'assistant' | 'system'; text: string; sender?: 'bot' | 'operator' | 'system'; sequence?: number; streaming?: boolean; suggestions?: string[]; link?: string; linkLabel?: string };
 type ChatConversation = { id: string; title: string; createdAt: number; updatedAt: number; endedAt?: number; mode?: 'bot' | 'waiting' | 'human'; messages: ChatMessage[] };
 type ChatContact = { name: string; email: string };
 const chatHistoryKey = 'codecstudio-chat-history-v1';
@@ -1284,19 +1334,32 @@ function loadChatContact(): ChatContact | null {
   return null;
 }
 
-function chunkChatReply(reply: string, targetLength = 34): string[] {
+// Splits a reply into small pieces and gives each one a pause, so it appears at the
+// pace of someone typing: a word or two at a time, with a breath after commas, a
+// longer one after sentences and new lines, and slight randomness throughout.
+function paceChatReply(reply: string): { chunk: string; delay: number }[] {
   const words = reply.match(/\S+\s*/g) || [reply];
-  const chunks: string[] = [];
-  let chunk = '';
-  for (const word of words) {
-    chunk += word;
-    if (chunk.length >= targetLength || /[.!?…]["')\]]*\s*$/.test(word)) {
-      chunks.push(chunk);
-      chunk = '';
-    }
+  const steps: { chunk: string; delay: number }[] = [];
+  for (let index = 0; index < words.length; index += 1) {
+    let chunk = words[index];
+    // Short words sometimes arrive together with the next one, as they do when typed quickly.
+    if (chunk.trim().length <= 3 && !/[.!?…,;:\n]/.test(chunk) && index + 1 < words.length && Math.random() < 0.55) { index += 1; chunk += words[index]; }
+    const letters = chunk.trim().length;
+    let delay = 46 + Math.min(letters, 14) * 5 + Math.random() * 42;
+    if (/\n\s*$/.test(chunk)) delay += 300 + Math.random() * 180;
+    else if (/[.!?…]["')\]]*\s*$/.test(chunk)) delay += 250 + Math.random() * 170;
+    else if (/[,;:]\s*$/.test(chunk)) delay += 95 + Math.random() * 70;
+    steps.push({ chunk, delay });
   }
-  if (chunk) chunks.push(chunk);
-  return chunks;
+  // Long answers speed up a little so nobody waits more than about ten seconds.
+  const total = steps.reduce((sum, step) => sum + step.delay, 0);
+  const scale = total > 10000 ? Math.max(0.4, 10000 / total) : 1;
+  return scale === 1 ? steps : steps.map((step) => ({ ...step, delay: step.delay * scale }));
+}
+
+// How long the typing dots show before a reply starts: longer for longer answers.
+function chatThinkTime(answer: string): number {
+  return 850 + Math.min(1500, answer.length * 3.2) + Math.random() * 450;
 }
 
 function loadChatHistory(): ChatConversation[] {
@@ -1317,6 +1380,7 @@ function loadChatHistory(): ChatConversation[] {
         ...(Number.isInteger(message.sequence) ? { sequence: message.sequence } : {}),
         ...(typeof message.link === 'string' ? { link: message.link } : {}),
         ...(typeof message.linkLabel === 'string' ? { linkLabel: message.linkLabel } : {}),
+        ...(Array.isArray(message.suggestions) ? { suggestions: message.suggestions.filter((item) => typeof item === 'string').slice(0, 3) } : {}),
       })),
     }));
   } catch { return []; }
@@ -1331,10 +1395,13 @@ function mapServerChatMessage(message): ChatMessage {
     sequence: Number(message.sequence) || 0,
     ...(message.link ? { link: message.link } : {}),
     ...(message.linkLabel ? { linkLabel: message.linkLabel } : {}),
+    ...(Array.isArray(message.suggestions) && message.suggestions.length ? { suggestions: message.suggestions.filter((item) => typeof item === 'string').slice(0, 3) } : {}),
   };
 }
 
 function ChatWidget({ content }) {
+  const { process: chatProcess, run: runChatProcess } = useProcess();
+  const [contactErrors, setContactErrors] = useState({ name: '', email: '', suggestion: '' });
   const enabled = content.chatbot?.enabled;
   const [open, setOpen] = useState(false);
   const [view, setView] = useState<'home' | 'messages' | 'help' | 'contact'>('home');
@@ -1374,6 +1441,42 @@ function ChatWidget({ content }) {
   const filteredHelp = quickQuestions.filter((faq) => `${faq.question} ${faq.answer}`.toLowerCase().includes(helpSearch.trim().toLowerCase()));
   useEffect(() => { if (open && view === 'messages' && selectedConversation && !selectedConversation.endedAt) inputRef.current?.focus(); }, [open, view, selectedId]);
   useEffect(() => { if (logRef.current) logRef.current.scrollTop = logRef.current.scrollHeight; }, [messages, busy, view]);
+
+  // Phones: size the chat to the visible area so the keyboard never pushes it off screen,
+  // and stop the page behind from scrolling while the chat is open.
+  useEffect(() => {
+    if (!open) return undefined;
+    const root = document.documentElement;
+    const small = window.matchMedia('(max-width: 640px)');
+    const viewport = window.visualViewport;
+    let frame = 0;
+    const update = () => {
+      frame = 0;
+      if (!small.matches) { root.classList.remove('chat-sheet-open'); return; }
+      root.classList.add('chat-sheet-open');
+      root.style.setProperty('--chat-vh', `${Math.round(viewport ? viewport.height : window.innerHeight)}px`);
+      root.style.setProperty('--chat-vt', `${Math.round(viewport ? viewport.offsetTop : 0)}px`);
+      // The on-screen keyboard shrinks the visual viewport; give the conversation the room.
+      root.classList.toggle('chat-keyboard-open', Boolean(viewport && viewport.height < window.innerHeight - 120));
+      if (logRef.current) logRef.current.scrollTop = logRef.current.scrollHeight;
+    };
+    const schedule = () => { if (!frame) frame = window.requestAnimationFrame(update); };
+    update();
+    viewport?.addEventListener('resize', schedule);
+    viewport?.addEventListener('scroll', schedule);
+    window.addEventListener('resize', schedule);
+    small.addEventListener?.('change', schedule);
+    return () => {
+      viewport?.removeEventListener('resize', schedule);
+      viewport?.removeEventListener('scroll', schedule);
+      window.removeEventListener('resize', schedule);
+      small.removeEventListener?.('change', schedule);
+      if (frame) window.cancelAnimationFrame(frame);
+      root.classList.remove('chat-sheet-open', 'chat-keyboard-open');
+      root.style.removeProperty('--chat-vh');
+      root.style.removeProperty('--chat-vt');
+    };
+  }, [open]);
   useEffect(() => { if (confirmEnd) cancelEndRef.current?.focus(); }, [confirmEnd]);
   useEffect(() => { if (historyDeleteTarget) cancelHistoryDeleteRef.current?.focus(); }, [historyDeleteTarget]);
   useEffect(() => () => {
@@ -1472,10 +1575,24 @@ function ChatWidget({ content }) {
     setView('messages');
   }
 
-  function submitChatContact(event) {
+  async function submitChatContact(event) {
     event.preventDefault();
-    const nextContact = { name: contactName.trim(), email: contactEmail.trim().toLowerCase() };
-    if (!nextContact.name || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(nextContact.email)) return;
+    if (chatProcess.open) return;
+    const nextContact = { name: contactName.trim().replace(/\s+/g, ' '), email: contactEmail.trim().toLowerCase() };
+    const nameError = checkName(nextContact.name);
+    const emailCheck = checkEmail(nextContact.email);
+    setContactErrors({ name: nameError, email: emailCheck.error, suggestion: emailCheck.suggestion || '' });
+    if (nameError || emailCheck.error) {
+      (event.currentTarget as HTMLFormElement).classList.remove('shake'); void (event.currentTarget as HTMLFormElement).offsetWidth; (event.currentTarget as HTMLFormElement).classList.add('shake');
+      return;
+    }
+    const firstName = nextContact.name.split(' ')[0];
+    try {
+      await runChatProcess({
+        title: 'Starting your chat', steps: ['Checking your details', 'Securing your conversation', 'Connecting you to the assistant'],
+        successTitle: `You’re all set, ${firstName}!`, stepMs: 480, successMs: 700, task: async () => true,
+      });
+    } catch { return; }
     contactRef.current = nextContact;
     setContact(nextContact);
     try { window.sessionStorage.setItem(chatContactKey, JSON.stringify(nextContact)); } catch { /* Keep contact in memory for this page session. */ }
@@ -1603,10 +1720,11 @@ function ChatWidget({ content }) {
       if (response.conversationToken) setChatTokens((current) => ({ ...current, [id]: response.conversationToken }));
       if (response.mode) setConversations((current) => current.map((item) => item.id === id ? { ...item, mode: response.mode } : item));
       chatSequenceRef.current[id] = Number(response.lastSequence) || 0;
-      const remainingThinkTime = Math.max(0, 650 - (window.performance.now() - requestStarted));
+      const answer = String(response.answer || 'I could not find an answer in the published site information. Please try another question or get in touch.');
+      const calmMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      const remainingThinkTime = Math.max(calmMotion ? 0 : 450, (calmMotion ? 650 : chatThinkTime(answer)) - (window.performance.now() - requestStarted));
       if (remainingThinkTime) await new Promise((resolve) => window.setTimeout(resolve, remainingThinkTime));
       if (responseGeneration !== responseGenerationRef.current) return;
-      const answer = String(response.answer || 'I could not find an answer in the published site information. Please try another question or get in touch.');
       const replyRole = response.sender === 'system' ? 'system' : 'assistant';
       const reply: ChatMessage = {
         role: replyRole,
@@ -1615,19 +1733,19 @@ function ChatWidget({ content }) {
         streaming: true,
         link: response.link || (response.handoff ? response.contactUrl : ''),
         linkLabel: response.linkLabel || (response.handoff ? 'Continue to contact' : 'More information'),
+        suggestions: Array.isArray(response.suggestions) ? response.suggestions.filter((item) => typeof item === 'string').slice(0, 3) : [],
       };
-      const chunks = chunkChatReply(answer);
-      const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-      if (reducedMotion || replyRole === 'system') {
+      const steps = paceChatReply(answer);
+      if (calmMotion || replyRole === 'system') {
         setConversations((current) => current.map((item) => item.id === id ? { ...item, messages: [...item.messages, { ...reply, text: answer, streaming: false }], updatedAt: Date.now() } : item));
       } else {
       setConversations((current) => current.map((item) => item.id === id ? { ...item, messages: [...item.messages, reply] } : item));
-      for (let index = 0; index < chunks.length; index += 1) {
+      for (let index = 0; index < steps.length; index += 1) {
         if (responseGeneration !== responseGenerationRef.current) return;
-        const chunk = chunks[index];
-        const sentenceEnd = /[.!?…]["')\]]*\s*$/.test(chunk);
-        const delay = Math.min(72, 34 + chunk.length * 0.55) + (sentenceEnd ? 115 : 0);
-        await new Promise((resolve) => window.setTimeout(resolve, delay));
+        const { chunk } = steps[index];
+        // The pause belongs to the piece just shown, so the first word appears at once.
+        const delay = index === 0 ? 0 : steps[index - 1].delay;
+        if (delay) await new Promise((resolve) => window.setTimeout(resolve, delay));
         if (responseGeneration !== responseGenerationRef.current) return;
         setConversations((current) => current.map((item) => {
           if (item.id !== id) return item;
@@ -1667,6 +1785,7 @@ function ChatWidget({ content }) {
   return (
     <div className="chat-widget">
       {open && <section className="chat-panel" id="site-assistant" role="dialog" aria-modal="false" aria-labelledby="chat-title">
+        <ProcessOverlay process={chatProcess} tone={siteTone()} contained />
         <header className="chat-panel-header">
           <div className="chat-header-identity"><Brand name={content.profile?.brandName || 'codecSTUDIO'} chat /><span className="chat-header-status"><i aria-hidden="true" /><strong>Online</strong><b aria-hidden="true">·</b><span>{selectedConversation?.mode === 'waiting' ? 'Emmanuel will reply here' : selectedConversation?.mode === 'human' ? 'You’re chatting with Emmanuel' : 'Typically replies in seconds'}</span></span></div>
           <div className="chat-header-actions">
@@ -1708,24 +1827,31 @@ function ChatWidget({ content }) {
           </div>}
           {messages.map((message, index) => <div className={`chat-message-row ${message.role}`} key={`${message.sequence || index}-${message.role}`}>
             {message.role === 'assistant' && <span className="chat-message-avatar" aria-hidden="true"><ChatGlyph /></span>}
-            <div className={`chat-message ${message.role}`}>{message.sender === 'operator' && <strong className="chat-message-sender">Emmanuel</strong>}<p>{message.text}{message.streaming && <span className="chat-caret" aria-hidden="true" />}</p>{message.link && !message.streaming && <a href={message.link}>{message.linkLabel} ↗</a>}</div>
+            <div className={`chat-message ${message.role}`}>{message.sender === 'operator' && <strong className="chat-message-sender">Emmanuel</strong>}{message.role === 'assistant' ? <ChatRichText text={message.text} streaming={message.streaming} /> : <p>{message.text}{message.streaming && <span className="chat-caret" aria-hidden="true" />}</p>}{message.link && !message.streaming && <a className="chat-message-link" href={message.link}>{message.linkLabel} <span aria-hidden="true">↗</span></a>}</div>
           </div>)}
+          {(() => {
+            const last = messages[messages.length - 1];
+            if (!last || last.role !== 'assistant' || last.streaming || busy || !last.suggestions?.length || selectedConversation?.endedAt || selectedConversation?.mode === 'waiting' || selectedConversation?.mode === 'human') return null;
+            return <div className="chat-suggestions" aria-label="Suggested follow-up questions">{last.suggestions.map((item) => <button key={item} type="button" onClick={() => send(item)}>{item}</button>)}</div>;
+          })()}
           {busy && !messages[messages.length - 1]?.streaming && <div className="chat-typing" role="status"><span className="chat-message-avatar" aria-hidden="true"><ChatGlyph /></span><span className="chat-typing-bubble"><i /><i /><i /><span className="sr-only">Preparing a reply</span></span></div>}
         </div>
           {selectedConversation.endedAt ? <div className="chat-ended"><span>This conversation has ended.</span><button type="button" onClick={startConversation}>Start a new chat →</button></div> : <form className="chat-form" onSubmit={(event) => { event.preventDefault(); send(); }}>
             <label className="sr-only" htmlFor="chat-question">Your question</label>
-            <input id="chat-question" ref={inputRef} maxLength={800} value={question} onChange={(event) => setQuestion(event.target.value)} placeholder="Write a message…" />
+            <input id="chat-question" ref={inputRef} maxLength={800} value={question} onChange={(event) => setQuestion(event.target.value)} placeholder="Ask me anything about the site…" autoComplete="off" enterKeyHint="send" />
             <button type="submit" disabled={busy || !question.trim()} aria-label="Send message"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h15m-6-6 6 6-6 6" /></svg></button>
           </form>}
         </>}
 
         {view === 'contact' && <div className="chat-contact-screen">
           <div className="chat-contact-heading"><p>BEFORE WE CHAT</p><h3>A quick introduction</h3><span>Share your name and email so I can make this conversation more personal.</span>{content.chatbot?.aiPowered && <small className="chat-ai-disclosure">AI replies may send your messages and recent context to OpenAI. The name and email fields above are not included.</small>}</div>
-          <form className="chat-contact-form" onSubmit={submitChatContact}>
+          <form className="chat-contact-form" onSubmit={submitChatContact} noValidate>
             <label htmlFor="chat-contact-name">Your name</label>
-            <input id="chat-contact-name" name="name" type="text" autoComplete="name" minLength={2} maxLength={120} required autoFocus value={contactName} onChange={(event) => setContactName(event.target.value)} placeholder="e.g. Jane Doe" />
+            <input id="chat-contact-name" className={contactErrors.name ? 'has-field-error' : ''} aria-invalid={Boolean(contactErrors.name)} aria-describedby={contactErrors.name ? 'chat-name-error' : undefined} name="name" type="text" autoComplete="name" minLength={2} maxLength={120} required autoFocus value={contactName} onChange={(event) => { setContactName(event.target.value); if (contactErrors.name) setContactErrors((current) => ({ ...current, name: '' })); }} placeholder="e.g. Jane Doe" />
+            {contactErrors.name && <p className="field-error" id="chat-name-error" role="alert">{contactErrors.name}</p>}
             <label htmlFor="chat-contact-email">Email address</label>
-            <input id="chat-contact-email" name="email" type="email" autoComplete="email" maxLength={254} required value={contactEmail} onChange={(event) => setContactEmail(event.target.value)} placeholder="you@example.com" />
+            <input id="chat-contact-email" className={contactErrors.email ? 'has-field-error' : ''} aria-invalid={Boolean(contactErrors.email)} aria-describedby={contactErrors.email ? 'chat-email-error' : undefined} name="email" type="email" autoComplete="email" maxLength={254} required value={contactEmail} onChange={(event) => { setContactEmail(event.target.value); if (contactErrors.email) setContactErrors((current) => ({ ...current, email: '', suggestion: '' })); }} placeholder="you@example.com" />
+            {contactErrors.email && <p className="field-error" id="chat-email-error" role="alert">{contactErrors.suggestion ? <>Did you mean <button type="button" onClick={() => { setContactEmail(contactErrors.suggestion); setContactErrors((current) => ({ ...current, email: '', suggestion: '' })); }}>{contactErrors.suggestion}</button>?</> : contactErrors.email}</p>}
             <p>When you send your first message, your name, email, and conversation are stored in this site’s database so Emmanuel can follow up. You can delete saved conversations from Messages.</p>
             <button type="submit">{pendingHumanRequest ? 'Request a reply' : 'Start conversation'} <span aria-hidden="true">→</span></button>
           </form>
@@ -1786,7 +1912,9 @@ function PublicHome({ content }) {
   const meta = staticPageMeta('/', content);
   usePageMeta(meta.title, meta.description);
   // Homepage shows the three most recently published projects, so new work appears automatically.
-  const homeProjects = newestProjectsFirst(content.projects).slice(0, 3);
+  // Featured projects are pinned to the homepage in their set order; newest work fills any spare places.
+  const pinned = (content.projects || []).filter((project) => project.featured).sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
+  const homeProjects = [...pinned, ...newestProjectsFirst(content.projects).filter((project) => !project.featured)].slice(0, 3);
   return <main id="main">
     <Hero content={content} />
     <AboutSection content={content} />
@@ -1882,6 +2010,11 @@ export default function App() {
 
   useScrollReveal(`${pathname}|${state}`);
   useScrollProgress();
+  useSiteInteractions(`${pathname}|${state}`);
+
+  // The standalone services page was retired; send old links to the homepage section.
+  useEffect(() => { if (pathname === '/services') window.location.replace('/#services'); }, [pathname]);
+  if (pathname === '/services') return null;
 
   if (state === 'loading') return <div className="portfolio-app" data-theme={theme}><LoadError message="Loading the portfolio…" /></div>;
   if (state === 'error') return <div className="portfolio-app" data-theme={theme}><LoadError message="The portfolio could not connect to its content service." retry={() => { setState('loading'); setReload((value) => value + 1); }} /></div>;
@@ -1892,7 +2025,6 @@ export default function App() {
   if (pathname === '/') page = <PublicHome content={content} />;
   else if (pathname === '/projects') page = <ProjectsPage content={content} />;
   else if (projectMatch) page = <ProjectDetailPage slug={projectMatch[1]} />;
-  else if (pathname === '/services') page = <ServicesPage content={content} />;
   else if (pathname === '/about') page = <AboutPage content={content} />;
   else if (pathname === '/blog') page = <BlogIndexPage />;
   else if (articleMatch) page = <BlogArticlePage slug={articleMatch[1]} recentPosts={content.recentPosts || []} />;

@@ -1,17 +1,19 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { adminRequest, prettyDate } from './api.ts';
 import VisualContentBuilder from './VisualContentBuilder.tsx';
 import { AdminActionButton, AdminLoadingState, AdminSpinner } from './AdminUI.tsx';
+import { ProcessOverlay, useProcess } from './ProcessOverlay.tsx';
+import { NotificationBell, NotificationsPage, NotificationToasts, useNotificationFeed } from './AdminNotifications.tsx';
 import { AccountPanel, ActivityLogPage, AdminAvatar, AssistantLab, SecurityPanel } from './AdminSecurity.tsx';
 import '../admin-theme.css';
 
 const sections = [
-  ['overview', 'Overview'], ['projects', 'Projects'], ['posts', 'Blog'], ['comments', 'Comments'], ['services', 'Services'],
+  ['overview', 'Overview'], ['notifications', 'Notifications'], ['projects', 'Projects'], ['posts', 'Blog'], ['comments', 'Comments'], ['services', 'Services'],
   ['testimonials', 'Testimonials'], ['inquiries', 'Inquiries'], ['chat', 'Live chat'], ['payments', 'Payments'],
   ['assistant', 'Assistant FAQs'], ['settings', 'Site settings'], ['activity', 'Activity log'],
 ];
 const sectionGroups: [string, string[]][] = [
-  ['OVERVIEW', ['overview']],
+  ['OVERVIEW', ['overview', 'notifications']],
   ['CONTENT', ['projects', 'posts', 'services', 'testimonials']],
   ['INBOX', ['comments', 'inquiries', 'chat']],
   ['SYSTEM', ['payments', 'assistant', 'settings', 'activity']],
@@ -30,6 +32,7 @@ const sectionIcons = {
   settings: <><path d="M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7Z" /><path d="m19.4 15 .1.1a1.8 1.8 0 0 1-2.5 2.5l-.1-.1a1.8 1.8 0 0 0-3 .9v.2a1.8 1.8 0 0 1-3.6 0v-.2a1.8 1.8 0 0 0-3-.9l-.1.1a1.8 1.8 0 0 1-2.5-2.5l.1-.1a1.8 1.8 0 0 0-.9-3h-.2a1.8 1.8 0 0 1 0-3.6h.2a1.8 1.8 0 0 0 .9-3l-.1-.1a1.8 1.8 0 0 1 2.5-2.5l.1.1a1.8 1.8 0 0 0 3-.9v-.2a1.8 1.8 0 0 1 3.6 0v.2a1.8 1.8 0 0 0 3 .9l.1-.1a1.8 1.8 0 0 1 2.5 2.5l-.1.1a1.8 1.8 0 0 0 .9 3h.2a1.8 1.8 0 0 1 0 3.6h-.2a1.8 1.8 0 0 0-.9 3Z" /></>,
   activity: <><path d="M3 12h4l2.2-6 4.2 12 2.2-6H21" /></>,
   account: <><circle cx="12" cy="8.5" r="3.8" /><path d="M4.8 20c.9-3.6 3.7-5.8 7.2-5.8s6.3 2.2 7.2 5.8" /></>,
+  notifications: <><path d="M6 9a6 6 0 1 1 12 0c0 6.5 2.5 8 2.5 8h-17S6 15.5 6 9Z" /><path d="M10 20.5a2.2 2.2 0 0 0 4 0" /></>,
   security: <><path d="M12 3 4.5 6v5.5c0 4.5 3.2 8.4 7.5 9.5 4.3-1.1 7.5-5 7.5-9.5V6L12 3Z" /><path d="m9 12 2 2 4-4" /></>,
 };
 
@@ -91,7 +94,7 @@ function AdminIcon({ name, size = 17 }) {
   return <svg className="admin-icon" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">{sectionIcons[name] || sectionIcons.overview}</svg>;
 }
 
-function AdminLogin({ hasAdmin, onLogin, onVerify }) {
+function AdminLogin({ hasAdmin, onLogin, onVerify, onAuthenticated }) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
@@ -99,32 +102,53 @@ function AdminLogin({ hasAdmin, onLogin, onVerify }) {
   const [challenge, setChallenge] = useState('');
   const [code, setCode] = useState('');
   const [recovery, setRecovery] = useState(false);
+  const [fieldErrors, setFieldErrors] = useState({ email: '', password: '', code: '' });
+  const { process, run } = useProcess();
   async function submit(event) {
-    event.preventDefault(); setBusy(true); setError('');
+    event.preventDefault(); setError('');
+    const emailError = !email.trim() ? 'Enter your email address.' : !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email.trim()) ? 'That email doesn’t look complete.' : '';
+    const passwordError = password ? '' : 'Enter your password.';
+    setFieldErrors({ email: emailError, password: passwordError, code: '' });
+    if (emailError || passwordError) return;
+    setBusy(true);
     try {
-      const next = await onLogin(email, password);
-      if (next?.challenge) { setChallenge(next.challenge); setCode(''); setRecovery(false); setPassword(''); }
+      const result = await run({
+        title: 'Signing you in', steps: ['Checking your details', 'Verifying your password', 'Securing your session'],
+        successTitle: (value: any) => value?.challenge ? 'Password verified' : 'Welcome back',
+        task: () => onLogin(email.trim(), password),
+      });
+      if (result?.challenge) { setChallenge(result.challenge); setCode(''); setRecovery(false); setPassword(''); }
+      else onAuthenticated(result);
     } catch (reason) { setError(reason.message); }
     finally { setBusy(false); }
   }
   async function verify(event) {
-    event.preventDefault(); setBusy(true); setError('');
-    try { await onVerify(challenge, code, recovery); }
-    catch (reason) {
+    event.preventDefault(); setError('');
+    const digits = code.replace(/\s/g, '');
+    const codeError = recovery ? (digits.length < 8 ? 'Enter the full recovery code, e.g. abcde-fghij.' : '') : (/^\d{6}$/.test(digits) ? '' : 'Enter the 6-digit code from your app.');
+    setFieldErrors((current) => ({ ...current, code: codeError }));
+    if (codeError) return;
+    setBusy(true);
+    try {
+      const result = await run({ title: 'Checking your code', steps: ['Checking your code', 'Securing your session', 'Opening your workspace'], successTitle: 'Welcome back', task: () => onVerify(challenge, code, recovery) });
+      onAuthenticated(result);
+    } catch (reason) {
       setError(reason.message);
       if (/again/i.test(reason.message) && /email and password/i.test(reason.message)) { setChallenge(''); setCode(''); }
     } finally { setBusy(false); }
   }
+  const overlay = <ProcessOverlay process={process} tone="light" />;
   if (challenge) return <main className="admin-login-wrap"><div className="admin-login-card"><AdminBrand /><p className="admin-kicker">TWO-STEP VERIFICATION</p><h1>{recovery ? 'Use a recovery code.' : 'Enter your code.'}</h1><p className="admin-subtitle">{recovery ? 'Enter one of the recovery codes you saved when you turned on two-factor authentication. Each code works once.' : 'Open your authenticator app and enter the 6-digit code for this admin account.'}</p>
-    <form onSubmit={verify} className="admin-login-form admin-2fa-form">
+    <form onSubmit={verify} className="admin-login-form admin-2fa-form" noValidate>
       {recovery
         ? <label>Recovery code<input key="recovery" autoComplete="off" autoCapitalize="none" spellCheck={false} required value={code} onChange={(event) => setCode(event.target.value)} placeholder="xxxxx-xxxxx" autoFocus /></label>
         : <label>6-digit code<input key="totp" className="admin-2fa-input" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9 ]{6,7}" maxLength={7} required value={code} onChange={(event) => setCode(event.target.value.replace(/[^\d ]/g, ''))} placeholder="123 456" autoFocus /></label>}
+      {fieldErrors.code && <p className="field-error" role="alert">{fieldErrors.code}</p>}
       {error && <p className="admin-error" role="alert">{error}</p>}
       <AdminActionButton className="button button-dark" type="submit" loading={busy} loadingLabel="Verifying…">Verify and sign in <span aria-hidden="true">↗</span></AdminActionButton>
       <div className="admin-2fa-links"><button type="button" className="admin-link-button" onClick={() => { setRecovery(!recovery); setCode(''); setError(''); }}>{recovery ? 'Use authenticator code instead' : 'Lost your phone? Use a recovery code'}</button><button type="button" className="admin-link-button" onClick={() => { setChallenge(''); setCode(''); setError(''); }}>← Back</button></div>
-    </form></div></main>;
-  return <main className="admin-login-wrap"><div className="admin-login-card"><AdminBrand />{hasAdmin ? <><p className="admin-kicker">PRIVATE ADMIN AREA</p><h1>Welcome back.</h1><p className="admin-subtitle">Sign in to manage your portfolio content and project enquiries.</p><form onSubmit={submit} className="admin-login-form"><label>Email address<input type="email" autoComplete="username" required value={email} onChange={(event) => setEmail(event.target.value)} /></label><label>Password<input type="password" autoComplete="current-password" required value={password} onChange={(event) => setPassword(event.target.value)} /></label>{error && <p className="admin-error" role="alert">{error}</p>}<AdminActionButton className="button button-dark" type="submit" loading={busy} loadingLabel="Signing in…">Sign in <span aria-hidden="true">↗</span></AdminActionButton></form></> : <><p className="admin-kicker">FIRST-TIME SETUP</p><h1>Create the owner account.</h1><p className="admin-subtitle">No admin account exists yet. Create one from the project terminal. Password entry is hidden while you type.</p><pre className="setup-command">npm run admin:create</pre><p className="admin-footnote">Keep the account password private. The public site does not expose admin links.</p></>}</div></main>;
+    </form></div>{overlay}</main>;
+  return <main className="admin-login-wrap"><div className="admin-login-card"><AdminBrand />{hasAdmin ? <><p className="admin-kicker">PRIVATE ADMIN AREA</p><h1>Welcome back.</h1><p className="admin-subtitle">Sign in to manage your portfolio content and project enquiries.</p><form onSubmit={submit} className="admin-login-form" noValidate><label className={fieldErrors.email ? 'has-field-error' : ''}>Email address<input type="email" autoComplete="username" required value={email} onChange={(event) => { setEmail(event.target.value); if (fieldErrors.email) setFieldErrors((current) => ({ ...current, email: '' })); }} aria-invalid={Boolean(fieldErrors.email)} />{fieldErrors.email && <span className="field-error" role="alert">{fieldErrors.email}</span>}</label><label className={fieldErrors.password ? 'has-field-error' : ''}>Password<input type="password" autoComplete="current-password" required value={password} onChange={(event) => { setPassword(event.target.value); if (fieldErrors.password) setFieldErrors((current) => ({ ...current, password: '' })); }} aria-invalid={Boolean(fieldErrors.password)} />{fieldErrors.password && <span className="field-error" role="alert">{fieldErrors.password}</span>}</label>{error && <p className="admin-error" role="alert">{error}</p>}<AdminActionButton className="button button-dark" type="submit" loading={busy} loadingLabel="Signing in…">Sign in <span aria-hidden="true">↗</span></AdminActionButton></form></> : <><p className="admin-kicker">FIRST-TIME SETUP</p><h1>Create the owner account.</h1><p className="admin-subtitle">No admin account exists yet. Create one from the project terminal. Password entry is hidden while you type.</p><pre className="setup-command">npm run admin:create</pre><p className="admin-footnote">Keep the account password private. The public site does not expose admin links.</p></>}</div>{overlay}</main>;
 }
 
 function Field({ field, value, onChange, csrfToken, uploadImage, uploading = false }) {
@@ -813,11 +837,31 @@ function LiveChatManager({ csrfToken }) {
   const [busyAction, setBusyAction] = useState('');
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
-  // On phones the conversation opens below the list, so bring it into view.
-  useEffect(() => {
-    if (!conversation?.id || !window.matchMedia('(max-width: 760px)').matches) return;
-    document.querySelector('.live-chat-detail')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  }, [conversation?.id]);
+  // The chat workspace fills the rest of the window, so the page itself never needs
+  // to scroll: the conversation list and the messages scroll inside their own panels.
+  const layoutRef = useRef(null);
+  const transcriptRef = useRef(null);
+  const lastSeenRef = useRef({ id: '', count: 0 });
+  useLayoutEffect(() => {
+    const measure = () => {
+      const node = layoutRef.current;
+      if (node) node.style.setProperty('--live-chat-offset', `${Math.round(node.getBoundingClientRect().top + window.scrollY)}px`);
+    };
+    measure();
+    window.addEventListener('resize', measure);
+    return () => window.removeEventListener('resize', measure);
+  });
+  // Open a conversation at its newest message, and follow new messages while the
+  // reader is already near the bottom (never yank them away from older messages).
+  const messageCount = conversation?.id === selectedId ? conversation?.messages?.length || 0 : 0;
+  useLayoutEffect(() => {
+    const node = transcriptRef.current;
+    if (!node || !messageCount) return;
+    const opened = lastSeenRef.current.id !== selectedId;
+    const nearBottom = node.scrollHeight - node.scrollTop - node.clientHeight < 140;
+    if (opened || (messageCount !== lastSeenRef.current.count && nearBottom)) node.scrollTop = node.scrollHeight;
+    lastSeenRef.current = { id: selectedId, count: messageCount };
+  }, [selectedId, messageCount]);
   const [aiStatus, setAiStatus] = useState({ aiPowered: false, model: '' });
 
   async function refreshList() {
@@ -908,13 +952,14 @@ function LiveChatManager({ csrfToken }) {
     <div className="admin-section-heading"><div><p className="admin-kicker">VISITOR SUPPORT</p><h1>Live chat</h1><p>Read saved conversations, take over when a visitor asks for help, and reply from here.</p></div><AdminActionButton className="admin-secondary" type="button" onClick={() => { setLoading(true); void refreshList().catch((reason) => setError(reason.message)).finally(() => setLoading(false)); }} loading={loading} loadingLabel="Refreshing…">Refresh</AdminActionButton></div>
     <div className={`chat-ai-status${aiStatus.aiPowered ? ' configured' : ''}`} role="status"><span className="chat-ai-status-dot" /><div><strong>{aiStatus.aiPowered ? `OpenAI key configured · ${aiStatus.model}` : 'AI replies are not configured'}</strong><p>{aiStatus.aiPowered ? 'The assistant attempts grounded replies from published site information; if the provider is unavailable, it uses the site information fallback.' : 'The assistant currently uses published site information and approved FAQs. Set OPENAI_API_KEY in the server environment to enable generated replies.'}</p></div></div>
     {!selectedId && error && <p className="admin-notice error" role="alert">{error}</p>}
-    <div className="live-chat-layout">
+    <div ref={layoutRef} className={`live-chat-layout${selectedId ? ' has-selection' : ''}`}>
       <aside className="live-chat-queue" aria-label="Conversation queue">
         <label className="admin-search"><span className="sr-only">Search conversations</span><input type="search" placeholder="Search name, email, message" value={search} onChange={(event) => setSearch(event.target.value)} /></label>
         <div className="live-chat-filters" role="tablist" aria-label="Conversation status">
           {[['open', `Open ${counts.open}`], ['waiting', `Waiting ${counts.waiting}`], ['resolved', `Resolved ${counts.resolved}`], ['all', 'All']].map(([key, label]) => <button key={key} type="button" role="tab" aria-selected={filter === key} className={filter === key ? 'active' : ''} onClick={() => setFilter(key)}>{label}</button>)}
         </div>
         <div className="live-chat-list">{loading ? <AdminLoadingState label="Loading conversations" variant="rows" count={4} /> : filtered.length ? filtered.map((item) => <button type="button" key={item.id} className={`live-chat-list-item${selectedId === item.id ? ' selected' : ''}`} onClick={() => { setSelectedId(item.id); setNotice(''); setError(''); }}>
+          <span className="live-chat-avatar" aria-hidden="true">{String(item.visitorName || 'V').trim().charAt(0).toUpperCase() || 'V'}</span>
           <span className="live-chat-list-top"><strong>{item.visitorName || 'Visitor'}</strong><time>{prettyDate(item.lastMessageAt || item.updatedAt, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</time></span>
           <span className="live-chat-list-email">{item.visitorEmail}</span>
           <span className="live-chat-list-preview">{item.lastMessage || item.title || 'Conversation started'}</span>
@@ -922,12 +967,12 @@ function LiveChatManager({ csrfToken }) {
         </button>) : <p className="admin-empty">No conversations match this view.</p>}</div>
       </aside>
       {selected ? <section className="live-chat-detail" aria-label="Selected conversation">
-        <header className="live-chat-detail-header"><div><p className="admin-kicker">{selected.status === 'resolved' ? 'RESOLVED CONVERSATION' : selected.mode === 'waiting' ? 'WAITING FOR A REPLY' : selected.mode === 'human' ? 'HUMAN TAKEOVER' : 'ASSISTANT CONVERSATION'}</p><h2>{selected.visitorName || 'Visitor'}</h2><a href={`mailto:${selected.visitorEmail}`}>{selected.visitorEmail}</a></div><div className="live-chat-detail-actions">
+        <header className="live-chat-detail-header"><button type="button" className="live-chat-back" onClick={() => setSelectedId('')} aria-label="Back to conversations"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg></button><span className="live-chat-avatar" aria-hidden="true">{String(selected.visitorName || 'V').trim().charAt(0).toUpperCase() || 'V'}</span><div className="live-chat-detail-who"><p className="admin-kicker">{selected.status === 'resolved' ? 'RESOLVED CONVERSATION' : selected.mode === 'waiting' ? 'WAITING FOR A REPLY' : selected.mode === 'human' ? 'HUMAN TAKEOVER' : 'ASSISTANT CONVERSATION'}</p><h2>{selected.visitorName || 'Visitor'}</h2><a href={`mailto:${selected.visitorEmail}`}>{selected.visitorEmail}</a></div><div className="live-chat-detail-actions">
           {selected.status === 'open' && selected.mode !== 'human' && <AdminActionButton className="admin-primary" type="button" disabled={busy && busyAction !== 'takeover' || conversation?.id !== selected.id} loading={busyAction === 'takeover'} loadingLabel="Taking over…" onClick={() => void action(`/chat/conversations/${encodeURIComponent(selected.id)}/takeover`, {}, 'takeover')}>Take over</AdminActionButton>}
           {selected.status === 'open' && selected.mode === 'human' && <AdminActionButton className="admin-secondary" type="button" disabled={busy && busyAction !== 'handback' || conversation?.id !== selected.id} loading={busyAction === 'handback'} loadingLabel="Returning…" onClick={() => void action(`/chat/conversations/${encodeURIComponent(selected.id)}/handback`, {}, 'handback')}>Return to assistant</AdminActionButton>}
           <AdminActionButton className="admin-quiet" type="button" disabled={busy && busyAction !== 'resolve' || conversation?.id !== selected.id} loading={busyAction === 'resolve'} loadingLabel={selected.status === 'resolved' ? 'Reopening…' : 'Resolving…'} onClick={() => void action(`/chat/conversations/${encodeURIComponent(selected.id)}`, { status: selected.status === 'resolved' ? 'open' : 'resolved' }, 'resolve')}>{selected.status === 'resolved' ? 'Reopen' : 'Resolve'}</AdminActionButton>
         </div></header>
-        {detailLoading && conversation?.id !== selectedId ? <div className="live-chat-empty"><AdminSpinner label="Loading conversation" /> <span>Loading conversation…</span></div> : <><div className="live-chat-transcript" role="log" aria-live="polite">{conversation?.id === selectedId && conversation.messages?.length ? conversation.messages.map((message) => <article key={message.id || message.sequence} className={`live-chat-message ${message.sender}`}><span>{message.sender === 'visitor' ? selected.visitorName : message.sender === 'operator' ? 'Emmanuel' : message.sender === 'system' ? 'Update' : 'Assistant'}</span><p>{message.text}</p><time>{prettyDate(message.createdAt, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</time></article>) : <div className="live-chat-empty">No messages in this conversation yet.</div>}</div>
+        {detailLoading && conversation?.id !== selectedId ? <div className="live-chat-empty"><AdminSpinner label="Loading conversation" /> <span>Loading conversation…</span></div> : <><div ref={transcriptRef} className="live-chat-transcript" role="log" aria-live="polite">{conversation?.id === selectedId && conversation.messages?.length ? conversation.messages.map((message) => <article key={message.id || message.sequence} className={`live-chat-message ${message.sender}`}><span>{message.sender === 'visitor' ? selected.visitorName : message.sender === 'operator' ? 'Emmanuel' : message.sender === 'system' ? 'Update' : 'Assistant'}</span><p>{message.text}</p><time>{prettyDate(message.createdAt, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</time></article>) : <div className="live-chat-empty">No messages in this conversation yet.</div>}</div>
           {selected.status === 'open' && selected.mode === 'human' ? <form className="live-chat-reply" onSubmit={sendReply}><label className="sr-only" htmlFor="live-chat-reply">Reply to {selected.visitorName}</label><textarea id="live-chat-reply" rows={2} maxLength={2000} value={reply} onChange={(event) => setReply(event.target.value)} placeholder="Write a reply…" /><AdminActionButton className="admin-primary" type="submit" disabled={!reply.trim() || busy && busyAction !== 'reply'} loading={busyAction === 'reply'} loadingLabel="Sending…">Send reply</AdminActionButton></form> : selected.status === 'open' ? <p className="live-chat-hint">Take over this conversation to reply as Emmanuel. The visitor can keep messaging while they wait.</p> : <p className="live-chat-hint">This conversation is resolved. Reopen it to continue.</p>}
         </>}
         {(error || notice) && <p className={`admin-notice ${error ? 'error' : ''}`} role={error ? 'alert' : 'status'}>{error || notice}</p>}
@@ -1091,8 +1136,12 @@ function SettingsPanel({ csrfToken, user, onUserChange }) {
 
 const ADMIN_SECTION_KEY = 'codec-admin-active-section';
 
-function AdminFrame({ user, csrfToken, onLogout, onUserChange }) {
+function AdminFrame({ user, csrfToken, onLogout, onLoggedOut, onUserChange }) {
+  const { process: signOutProcess, run: runSignOut } = useProcess();
+  const feed = useNotificationFeed();
   const [section, setSection] = useState(() => {
+    const fromLink = window.location.hash.slice(1);
+    if (sections.some(([key]) => key === fromLink)) { window.history.replaceState(null, '', window.location.pathname); return fromLink; }
     try {
       const saved = window.localStorage.getItem(ADMIN_SECTION_KEY);
       return sections.some(([key]) => key === saved) ? saved : 'overview';
@@ -1118,8 +1167,8 @@ function AdminFrame({ user, csrfToken, onLogout, onUserChange }) {
   }
   async function logout() {
     setLogoutBusy(true);
-    try { await onLogout(); }
-    finally { setLogoutBusy(false); }
+    try { await runSignOut({ title: 'Signing you out', steps: ['Saving your place', 'Ending your session'], successTitle: 'Signed out', successMs: 500, task: onLogout }); }
+    finally { setLogoutBusy(false); onLoggedOut(); }
   }
   useEffect(() => {
     try { window.localStorage.setItem(ADMIN_SECTION_KEY, section); } catch { /* Storage may be disabled. */ }
@@ -1134,6 +1183,10 @@ function AdminFrame({ user, csrfToken, onLogout, onUserChange }) {
     setSettingsTabSignal((value) => value + 1);
     navigateSection('settings');
   }
+  function openFromNotification(target) {
+    if (target === 'settings') { openSettingsTab('security'); return; }
+    navigateSection(sections.some(([key]) => key === target) ? target : 'notifications');
+  }
   const matchingSections = workspaceSearch.trim()
     ? sections.filter(([, label]) => label.toLowerCase().includes(workspaceSearch.trim().toLowerCase())).slice(0, 6)
     : [];
@@ -1141,7 +1194,7 @@ function AdminFrame({ user, csrfToken, onLogout, onUserChange }) {
   return <div className="admin-app" data-admin-theme={adminTheme}>
     <aside className="admin-sidebar">
       <AdminBrand />
-      <nav aria-label="Admin sections">{sectionGroups.map(([group, keys]) => <div className="admin-nav-group" key={group}><p className="admin-sidebar-label">{group}</p>{keys.map((key) => { const label = sections.find(([itemKey]) => itemKey === key)?.[1]; return <button className={section === key ? 'active' : ''} type="button" key={key} onClick={() => navigateSection(key)}><AdminIcon name={key} /><span>{label}</span>{key === 'payments' && <i>Off</i>}</button>; })}</div>)}<AdminActionButton className="admin-mobile-signout" type="button" onClick={logout} loading={logoutBusy} loadingLabel="Signing out…"><span aria-hidden="true">↪</span> Sign out</AdminActionButton></nav>
+      <nav aria-label="Admin sections">{sectionGroups.map(([group, keys]) => <div className="admin-nav-group" key={group}><p className="admin-sidebar-label">{group}</p>{keys.map((key) => { const label = sections.find(([itemKey]) => itemKey === key)?.[1]; return <button className={section === key ? 'active' : ''} type="button" key={key} onClick={() => navigateSection(key)}><AdminIcon name={key} /><span>{label}</span>{key === 'payments' && <i>Off</i>}{key === 'notifications' && feed.summary.unread > 0 && <b className="nav-count">{feed.summary.unread > 99 ? '99+' : feed.summary.unread}</b>}</button>; })}</div>)}<AdminActionButton className="admin-mobile-signout" type="button" onClick={logout} loading={logoutBusy} loadingLabel="Signing out…"><span aria-hidden="true">↪</span> Sign out</AdminActionButton></nav>
       <div className="admin-sidebar-bottom"><a href="/" target="_blank" rel="noreferrer"><span>View public site</span><span aria-hidden="true">↗</span></a><div className="admin-sidebar-account"><AdminAvatar user={user} /><span className="admin-sidebar-user"><strong>{user.displayName || (user.role === 'owner' ? 'Owner' : 'Administrator')}</strong><small>{user.email}</small></span><AdminActionButton type="button" onClick={logout} loading={logoutBusy} loadingLabel="Signing out…">Sign out</AdminActionButton></div></div>
     </aside>
     <div className="admin-main">
@@ -1151,9 +1204,11 @@ function AdminFrame({ user, csrfToken, onLogout, onUserChange }) {
         <div className="admin-global-search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.5" /><path d="m16 16 4 4" /></svg><input aria-label="Search admin sections" type="search" value={workspaceSearch} onChange={(event) => setWorkspaceSearch(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter' && matchingSections[0]) navigateSection(matchingSections[0][0]); if (event.key === 'Escape') setWorkspaceSearch(''); }} placeholder={`Search your workspace · ${currentLabel}`} />{workspaceSearch && <div className="admin-search-results" role="listbox" aria-label="Matching admin sections">{matchingSections.length ? matchingSections.map(([key, label]) => <button role="option" aria-selected={section === key} type="button" key={key} onClick={() => navigateSection(key)}><AdminIcon name={key} /><span>{label}</span><small>Open section</small></button>) : <p>No matching sections</p>}</div>}</div>
         <div className="admin-topbar-actions"><button type="button" className="admin-top-action admin-theme-toggle" aria-label={adminTheme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'} title={adminTheme === 'dark' ? 'Light mode' : 'Dark mode'} aria-pressed={adminTheme === 'dark'} onClick={toggleAdminTheme}>{adminTheme === 'dark'
           ? <svg className="admin-icon" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4.2" /><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M5.3 18.7l1.6-1.6M17.1 6.9l1.6-1.6" /></svg>
-          : <svg className="admin-icon" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M20 14.6A8.2 8.2 0 0 1 9.4 4a8.2 8.2 0 1 0 10.6 10.6Z" /></svg>}</button><button type="button" className="admin-top-action" aria-label="Open inquiries" title="Inquiries" onClick={() => navigateSection('inquiries')}><AdminIcon name="inquiries" /></button><button type="button" className="admin-top-action" aria-label="Open activity log" title="Activity log" onClick={() => navigateSection('activity')}><AdminIcon name="activity" /></button><span className="admin-topbar-divider" /><button type="button" className="admin-user" title="Your profile & security" onClick={() => openSettingsTab('account')}><AdminAvatar user={user} /><span className="admin-user-text"><strong>{user.displayName || user.email}</strong><small>{user.role === 'owner' ? 'Owner' : 'Administrator'}{user.twoFactorEnabled ? ' · 2FA on' : ''}</small></span></button></div>
+          : <svg className="admin-icon" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M20 14.6A8.2 8.2 0 0 1 9.4 4a8.2 8.2 0 1 0 10.6 10.6Z" /></svg>}</button><NotificationBell feed={feed} csrfToken={csrfToken} onOpenSection={openFromNotification} onViewAll={() => navigateSection('notifications')} /><button type="button" className="admin-top-action" aria-label="Open inquiries" title="Inquiries" onClick={() => navigateSection('inquiries')}><AdminIcon name="inquiries" /></button><button type="button" className="admin-top-action" aria-label="Open activity log" title="Activity log" onClick={() => navigateSection('activity')}><AdminIcon name="activity" /></button><span className="admin-topbar-divider" /><button type="button" className="admin-user" title="Your profile & security" onClick={() => openSettingsTab('account')}><AdminAvatar user={user} /><span className="admin-user-text"><strong>{user.displayName || user.email}</strong><small>{user.role === 'owner' ? 'Owner' : 'Administrator'}{user.twoFactorEnabled ? ' · 2FA on' : ''}</small></span></button></div>
       </header>
-      <main className="admin-content">{section === 'overview' && <OverviewPanel onNavigate={navigateSection} user={user} />}{section === 'posts' && <BlogWorkspace csrfToken={csrfToken} />}{['projects','services','testimonials','faqs'].includes(section) && <ContentManager resource={section} csrfToken={csrfToken} />}{section === 'comments' && <BlogCommentsManager csrfToken={csrfToken} />}{section === 'inquiries' && <InquiryManager csrfToken={csrfToken} />}{section === 'chat' && <LiveChatManager csrfToken={csrfToken} />}{section === 'payments' && <PaymentsPanel />}{section === 'settings' && <SettingsPanel key={settingsTabSignal} csrfToken={csrfToken} user={user} onUserChange={onUserChange} />}{section === 'activity' && <ActivityLogPage onOpenSecurity={() => openSettingsTab('security')} />}{section === 'assistant' && <section className="admin-section"><div className="admin-section-heading"><div><p className="admin-kicker">PUBLISHED SITE INFORMATION</p><h1>Assistant FAQs</h1><p>The assistant knows every published page, service, project, article and these approved answers. Test it below; saved visitor conversations are in Live chat.</p></div><button className="admin-secondary" type="button" onClick={() => navigateSection('settings')}>Assistant settings</button></div><AssistantLab csrfToken={csrfToken} /><ContentManager resource="faqs" csrfToken={csrfToken} /></section>}</main>
+      <main className="admin-content">{section === 'overview' && <OverviewPanel onNavigate={navigateSection} user={user} />}{section === 'posts' && <BlogWorkspace csrfToken={csrfToken} />}{['projects','services','testimonials','faqs'].includes(section) && <ContentManager resource={section} csrfToken={csrfToken} />}{section === 'comments' && <BlogCommentsManager csrfToken={csrfToken} />}{section === 'inquiries' && <InquiryManager csrfToken={csrfToken} />}{section === 'chat' && <LiveChatManager csrfToken={csrfToken} />}{section === 'payments' && <PaymentsPanel />}{section === 'settings' && <SettingsPanel key={settingsTabSignal} csrfToken={csrfToken} user={user} onUserChange={onUserChange} />}{section === 'notifications' && <NotificationsPage csrfToken={csrfToken} feed={feed} onOpenSection={openFromNotification} />}{section === 'activity' && <ActivityLogPage onOpenSecurity={() => openSettingsTab('security')} />}{section === 'assistant' && <section className="admin-section"><div className="admin-section-heading"><div><p className="admin-kicker">PUBLISHED SITE INFORMATION</p><h1>Assistant FAQs</h1><p>The assistant knows every published page, service, project, article and these approved answers. Test it below; saved visitor conversations are in Live chat.</p></div><button className="admin-secondary" type="button" onClick={() => navigateSection('settings')}>Assistant settings</button></div><AssistantLab csrfToken={csrfToken} /><ContentManager resource="faqs" csrfToken={csrfToken} /></section>}</main>
+      <NotificationToasts feed={feed} csrfToken={csrfToken} onOpenSection={openFromNotification} />
+      <ProcessOverlay process={signOutProcess} tone={adminTheme === 'dark' ? 'dark' : 'light'} />
       <footer className="admin-footer"><span><strong>codecSTUDIO</strong><small>Content Studio</small></span><span>Private workspace <i aria-hidden="true">·</i> <a href="/" target="_blank" rel="noreferrer">View public site ↗</a></span></footer>
     </div>
   </div>;
@@ -1182,21 +1237,20 @@ export default function AdminApp() {
 
   async function login(email, password) {
     const result = await adminRequest('/auth/login', { method: 'POST', body: { email, password } });
-    if (result.twoFactorRequired) return { challenge: result.challenge };
-    setAuth({ state: 'ready', hasAdmin: true, user: result.user, csrfToken: result.csrfToken });
-    return null;
+    return result.twoFactorRequired ? { challenge: result.challenge } : result;
   }
   async function verifyLogin(challenge, code, recovery) {
-    const result = await adminRequest('/auth/login/verify', { method: 'POST', body: { challenge, code, recovery } });
-    setAuth({ state: 'ready', hasAdmin: true, user: result.user, csrfToken: result.csrfToken });
+    return adminRequest('/auth/login/verify', { method: 'POST', body: { challenge, code, recovery } });
   }
+  const authenticated = (result) => setAuth({ state: 'ready', hasAdmin: true, user: result.user, csrfToken: result.csrfToken });
   const updateUser = (next) => setAuth((current) => ({ ...current, user: { ...current.user, ...next } }));
   async function logout() {
-    try { await adminRequest('/auth/logout', { method: 'POST', csrfToken: auth.csrfToken }); } finally { setAuth({ state: 'login', hasAdmin: true, user: null, csrfToken: '' }); }
+    try { await adminRequest('/auth/logout', { method: 'POST', csrfToken: auth.csrfToken }); } catch { /* Signed out locally even if the request fails. */ }
   }
+  const loggedOut = () => setAuth({ state: 'login', hasAdmin: true, user: null, csrfToken: '' });
 
   if (auth.state === 'loading') return <main className="admin-loading admin-auth-loading"><AdminBrand /><AdminSpinner label="Opening admin area" size="large" /><span className="sr-only">Opening the admin area…</span><AdminLoadingState label="Preparing admin workspace" variant="panel" count={3} /></main>;
   if (auth.state === 'error') return <main className="admin-loading"><p>The admin service could not be reached. Start the local API and try again.</p><button type="button" className="admin-secondary" onClick={() => window.location.reload()}>Retry</button></main>;
-  if (auth.state === 'login') return <AdminLogin hasAdmin={auth.hasAdmin} onLogin={login} onVerify={verifyLogin} />;
-  return <AdminFrame user={auth.user} csrfToken={auth.csrfToken} onLogout={logout} onUserChange={updateUser} />;
+  if (auth.state === 'login') return <AdminLogin hasAdmin={auth.hasAdmin} onLogin={login} onVerify={verifyLogin} onAuthenticated={authenticated} />;
+  return <AdminFrame user={auth.user} csrfToken={auth.csrfToken} onLogout={logout} onLoggedOut={loggedOut} onUserChange={updateUser} />;
 }

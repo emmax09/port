@@ -13,7 +13,7 @@ npm run admin:create
 npm run dev
 ```
 
-The admin command creates the first owner account before starting the site server. Password input is hidden, and the script requires a password with at least 14 characters. Open `/admin` to sign in. Running the command again adds another admin account.
+The admin command creates the first owner account before starting the site server. Password input is hidden, and the script requires a password with at least 14 characters. Open `/admin` to sign in (or the hidden address you set with `ADMIN_PATH` in `.env`). Running the command again adds another admin account.
 
 Vite serves the site at `http://localhost:5100`; the API uses `API_PORT` (default `3001`) in development and `PORT` (default `3000`) in production. Vite is pinned to port `5100` to match `APP_ORIGIN`. The API is proxied by Vite for local development. Set `APP_ORIGIN` to the exact public origin used by the browser. Stop the site server before running `npm run admin:create` again; the app keeps its SQLite database in memory while it runs.
 

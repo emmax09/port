@@ -1,5 +1,22 @@
+import { useEffect, useRef, useState } from 'react';
 export function AdminSpinner({ label = 'Loading', size = 'small', className = '' }) {
   return <span className={`admin-spinner is-${size} ${className}`.trim()} role="status" aria-label={label} />;
+}
+
+const MIN_BUSY_MS = 550;
+
+// Keeps a busy state visible for a moment so very fast actions still show feedback.
+function useMinimumBusy(loading: boolean) {
+  const [shown, setShown] = useState(loading);
+  const startedAt = useRef(0);
+  useEffect(() => {
+    if (loading) { startedAt.current = Date.now(); setShown(true); return undefined; }
+    const remaining = MIN_BUSY_MS - (Date.now() - startedAt.current);
+    if (remaining <= 0) { setShown(false); return undefined; }
+    const timer = window.setTimeout(() => setShown(false), remaining);
+    return () => window.clearTimeout(timer);
+  }, [loading]);
+  return loading || shown;
 }
 
 export function AdminActionButton({
@@ -10,8 +27,9 @@ export function AdminActionButton({
   className = '',
   ...props
 }) {
-  return <button {...props} className={className} disabled={disabled || loading} aria-busy={loading || undefined}>
-    {loading ? <><AdminSpinner label={loadingLabel} size="button" /><span>{loadingLabel}</span></> : children}
+  const busy = useMinimumBusy(Boolean(loading));
+  return <button {...props} className={`${className}${busy ? ' is-busy' : ''}`} disabled={disabled || busy} aria-busy={busy || undefined}>
+    {busy ? <><AdminSpinner label={loadingLabel} size="button" /><span>{loadingLabel}</span></> : children}
   </button>;
 }
 
