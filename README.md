@@ -32,72 +32,90 @@ The server defaults to port `3000` in production. Configure `PORT`, `APP_ORIGIN`
 
 Keep `TRUST_PROXY=false` unless the app is behind a trusted reverse proxy that sets forwarded headers. If it is, set `TRUST_PROXY=true` and configure the proxy so clients cannot supply trusted forwarding headers directly.
 
-## Moving to a server (VPS)
+## Production (Docker on Contabo)
 
-A checklist for a Linux VPS with Node.js 20.19+ (22 recommended), Nginx and a domain pointed at it.
+The live site runs as one Docker container on the Contabo server. Nothing below installs or replaces server software: the container, Nginx and the deployment loop already exist.
 
-1. **Copy the code.** Push the repository and clone it on the server. Do not copy `node_modules` from another computer: the banner-image packages (`sharp`, `@resvg/resvg-js`) install a build for the machine they run on.
-2. **Copy your content, or start fresh.** The database (`data/`) and uploaded files (`uploads/`) are not in git. To keep your projects, articles and images, copy both folders to the server (for example with `rsync -a data uploads user@server:/path/to/site/`). Without them the site starts empty and you create a new admin with `npm run admin:create`.
-3. **Create `.env` on the server** from `.env.example`. At minimum:
+| | |
+|---|---|
+| Repository and branch | `emmax09/port`, branch `main` |
+| Live address | `https://codecstudio.xyz` |
+| Checkout on the server | `/opt/hosting/codecstudio/app` |
+| Container | `codecstudio-app` (Node.js 22) |
+| Reached through | Nginx reverse proxy to `127.0.0.1:8095` |
+| Settings and secrets | `/etc/codecstudio/production/app.env` |
+| Database | `/srv/codecstudio/database/codecstudio.sqlite` |
+| Uploaded files | `/srv/codecstudio/uploads` |
+| Auto-blog connection | `https://codecstudio.xyz/mcp` |
+
+### Deploying
+
+Push to `main`. The server checks GitHub for new commits and redeploys the container by itself. There is no manual step, and nothing to run on the server for an ordinary release.
+
+What a deployment does and does not touch:
+
+- **Kept:** the database, uploaded files and `app.env` live outside the container, so articles, projects, enquiries, bookings, admin accounts, two-step sign-in, the hidden admin address, the Google connection and the auto-blog access key all carry over.
+- **Database changes are additive.** New files in `server/migrations/` run once on start and only add tables or columns. They never drop or rewrite existing records.
+- **Built into the pages:** `ADMIN_PATH` is baked in when the site is built, so it must be present in the build's environment. Changing it means a rebuild.
+- **Installed in the container:** the banner-image packages (`sharp`, `@resvg/resvg-js`) are specific to the system they run on. They must be installed by `npm ci` inside the image, never copied from another computer.
+
+### One process, one database
+
+The app keeps the SQLite database in memory and writes the whole file back on every change. Two app processes on the same file would overwrite each other's changes. So:
+
+- Only the `codecstudio-app` container runs the app against `/srv/codecstudio/database`. Never start a second one with `npm start`, `npm run dev`, pm2, or another container pointed at the same file.
+- The auto-blog scripts are safe: they are HTTP clients and never start the app or open the database (a test in `tests/api.test.ts` enforces this).
+- `npm run admin:create` and `npm run admin:reset-2fa` do open the database from a second process. Use them only when you are locked out, run them inside the container (`docker exec -it codecstudio-app npm run admin:create`), and avoid doing it while someone is editing in the admin.
+
+### Checking a deployment
+
+The pre-flight check is read-only: it never opens the database and never creates or changes a file.
+
+```sh
+docker exec codecstudio-app npm run preflight
+```
+
+It must end with "Nothing is blocking." It confirms, among other things, that the database and uploads are on the mounted folders (not inside the container, where a deployment would erase them) and that banner images can be produced.
+
+Back up `/srv/codecstudio/database` and `/srv/codecstudio/uploads` regularly: together they are the whole site.
+
+### Auto-blog writer
+
+The connection (`/mcp`) is part of the site and deploys with it. The writer is separate: it is Codex, signed in with a ChatGPT account, started on a schedule on the server's host (not inside the container). It reaches the site over HTTP like any other client.
+
+1. **Access key.** Use the key already shown once in Admin → Auto-blog → Connect. Creating a new key replaces the old one, so only do that deliberately.
+2. **Writer settings.** Keep them in their own file, separate from the app's secrets, readable only by the user that will run the writer:
    ```sh
-   NODE_ENV=production
-   PORT=3000
-   APP_ORIGIN=https://your-domain.example     # no trailing slash
-   TRUST_PROXY=true                           # because Nginx sits in front
-   ADMIN_PATH=two-words/of-your-choice        # the hidden admin address
-   RESEND_API_KEY=…   RESEND_FROM="Name <you@your-domain.example>"
-   GOOGLE_CLIENT_ID=… GOOGLE_CLIENT_SECRET=…  # optional, for Calendar and Meet
+   # /etc/codecstudio/production/autoblog.env   (chmod 600)
+   AUTOBLOG_MCP_TOKEN=…
+   AUTOBLOG_SITE_URL=http://127.0.0.1:8095
    ```
-4. **Install, build, check.** `ADMIN_PATH` is built into the pages, so set it before building, and build again if you change it.
+   `AUTOBLOG_SITE_URL` points straight at the container's port on the server, so banner images do not pass through Nginx and its upload limit.
+3. **Sign Codex in** as that user: `codex login --device-auth` (it shows a code to enter in a browser on any device).
+4. **Check and connect.** From `/opt/hosting/codecstudio/app`:
    ```sh
-   npm ci
-   npm run build
-   npm run preflight     # must say "Nothing is blocking."
+   AUTOBLOG_ENV_FILE=/etc/codecstudio/production/autoblog.env ./scripts/autoblog-setup.sh
    ```
-5. **Run it as one process that restarts itself.** The database is held by a single process, so never run it in cluster mode or as several copies.
+5. **Run one session by hand** and read the result in Admin → Auto-blog → Activity:
    ```sh
-   npm install -g pm2
-   pm2 start "npm start" --name codecstudio
-   pm2 save && pm2 startup
+   AUTOBLOG_ENV_FILE=/etc/codecstudio/production/autoblog.env ./scripts/autoblog-run.sh
    ```
-6. **Put Nginx and HTTPS in front.** The upload limit matters: banner images are sent to the site and Nginx refuses anything over 1 MB by default.
-   ```nginx
-   server {
-     server_name your-domain.example;
-     client_max_body_size 20m;
-     location / {
-       proxy_pass http://127.0.0.1:3000;
-       proxy_set_header Host $host;
-       proxy_set_header X-Real-IP $remote_addr;
-       proxy_set_header X-Forwarded-For $remote_addr;
-       proxy_set_header X-Forwarded-Proto $scheme;
-     }
-   }
-   ```
-   Then run `certbot --nginx -d your-domain.example` for the certificate.
-7. **After it is live.**
-   - Sign in at `https://your-domain.example/<ADMIN_PATH>` and turn on two-step sign-in under Security.
-   - Google Calendar: add `https://your-domain.example/api/integrations/google/callback` as an authorised redirect URI in Google Cloud, then connect under Bookings → Settings.
-   - Search engines: submit `https://your-domain.example/sitemap.xml` in Google Search Console.
-   - Back up `data/` and `uploads/` regularly; they are the whole site.
-
-### Auto-blog on the server
-
-The connection (`/mcp`) is part of the site, so it moves with the code. The access key does not: it lives in the database.
-
-1. In the live admin, open Auto-blog → Connect and create an access key (or keep the existing one if you copied `data/`).
-2. On the machine that will run the writer, install the Codex CLI and sign in (`codex login`), put the key in that machine's `.env` as `AUTOBLOG_MCP_TOKEN=…`, and register the site once:
+6. **Make it automatic** (three sessions a day, at 08:00, 13:00 and 18:00 by the server's clock):
    ```sh
-   codex mcp add codecstudio --url https://your-domain.example/mcp --bearer-token-env-var AUTOBLOG_MCP_TOKEN
+   AUTOBLOG_ENV_FILE=/etc/codecstudio/production/autoblog.env ./scripts/autoblog-setup.sh --schedule
    ```
-   If that machine is not the server itself, also set `AUTOBLOG_SITE_URL=https://your-domain.example` in its `.env` so banners are sent to the live site.
-3. Run `./scripts/autoblog-run.sh` once by hand and read the result in Auto-blog → Activity.
-4. Schedule it with `crontab -e` (three sessions a day):
-   ```
-   0 8,13,18 * * * cd /path/to/site && ./scripts/autoblog-run.sh >> data/autoblog.log 2>&1
-   ```
+   This adds one line to that user's own crontab and nothing else. Output goes to `~/.local/state/codecstudio/autoblog.log`. Remove it with `./scripts/autoblog-setup.sh --unschedule`.
 
-Start with "Publish automatically" switched off for the first day on the live site, read the drafts, then switch it on.
+Things to know:
+
+- Only one session runs at a time; a session that overlaps another steps aside. On Linux a session is stopped after 90 minutes.
+- If a deployment restarts the container during a session, that session's remaining articles fail and the next session carries on. Articles already published are unaffected, and an article left without a banner is picked up by the next session.
+- The writer defaults to GPT-6 Luna at max reasoning. Set `AUTOBLOG_MODEL` / `AUTOBLOG_EFFORT` in the writer's settings file to change it.
+- The daily limit, the quality bar and the on/off switch are in Admin → Auto-blog → Settings and are enforced by the site, not by the scripts.
+
+### Running it somewhere else
+
+On a machine without this Docker set-up, build and run it directly as in the Production section above (`npm ci`, `npm run build`, `NODE_ENV=production npm start`), with `DATABASE_PATH` and `UPLOAD_DIR` on a persistent disk and exactly one process. `npm run preflight` works there too.
 
 ## Contact notifications
 

@@ -53,13 +53,15 @@ function ConnectTab({ data, csrfToken, apply }) {
     </section>
 
     <section className="sec-card">
-      <div className="seo-card-head"><h3>Connect Codex</h3><p>Do this once on the computer where Codex is installed.</p></div>
+      <div className="seo-card-head"><h3>Connect the writer</h3><p>Do this once on the machine that will write the articles. The writer is Codex, using your ChatGPT account.</p></div>
       <ol className="ab-steps">
-        <li><strong>Save the key where Codex can read it.</strong> Add this line to the <code>.env</code> file of this project, with your key in place of the dots:<Copyable text="AUTOBLOG_MCP_TOKEN=…" block /></li>
-        <li><strong>Tell Codex about this site.</strong> Run this once in Terminal:<Copyable text={`codex mcp add codecstudio --url ${data.endpoint} --bearer-token-env-var AUTOBLOG_MCP_TOKEN`} block /></li>
-        <li><strong>Run it.</strong> From the project folder, this writes and publishes one batch of articles:<Copyable text="./scripts/autoblog-run.sh" block /></li>
-        <li><strong>Make it automatic.</strong> To run three times a day (8am, 1pm and 6pm), add this line with <code>crontab -e</code>, using the full path of the project folder:<Copyable text="0 8,13,18 * * * cd /path/to/project && ./scripts/autoblog-run.sh >> data/autoblog.log 2>&1" block /></li>
+        <li><strong>Sign Codex in</strong> on the machine that will do the writing (the server itself, or your own computer). On a server with no browser:<Copyable text="codex login --device-auth" block /></li>
+        <li><strong>Save the key</strong> in the writer’s settings file on that machine: <code>.env</code> in the project folder, or a separate file named by <code>AUTOBLOG_ENV_FILE</code>. Your key goes in place of the dots:<Copyable text="AUTOBLOG_MCP_TOKEN=…" block /></li>
+        <li><strong>Connect and check.</strong> From the project folder, this checks everything and connects Codex to the site:<Copyable text="./scripts/autoblog-setup.sh" block /></li>
+        <li><strong>Try one session.</strong> This writes and publishes one batch of articles with their banners:<Copyable text="./scripts/autoblog-run.sh" block /></li>
+        <li><strong>Make it automatic.</strong> This schedules three sessions a day (08:00, 13:00 and 18:00). Use <code>--unschedule</code> to stop it:<Copyable text="./scripts/autoblog-setup.sh --schedule" block /></li>
       </ol>
+      <p className="seo-muted">The writer only talks to the site over this connection. It never starts the site or touches its database, so it is safe to run beside the live site. The README has the exact steps for the production server.</p>
       <p className="seo-muted">Address of this connection: <code>{data.endpoint}</code></p>
       {local && <p className="seo-callout"><Icon name="alert" />This address only works on this computer. The ChatGPT app can connect only after the site is live on your domain; Codex on this computer works now.</p>}
     </section>
