@@ -8,6 +8,7 @@ import { AccountPanel, ActivityLogPage, AdminAvatar, AssistantLab, SecurityPanel
 import { SeoCenter } from './AdminSeo.tsx';
 import { LeadsCenter } from './AdminLeads.tsx';
 import { AutoblogCenter } from './AdminAutoblog.tsx';
+import { AdminLogin } from './AdminLogin.tsx';
 import { BookingsCenter } from './AdminBookings.tsx';
 import { ImageAdjustHost, adjustImage } from './ImageAdjust.tsx';
 import '../admin-theme.css';
@@ -102,63 +103,6 @@ function AdminBrand() {
 
 function AdminIcon({ name, size = 17 }) {
   return <svg className="admin-icon" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">{sectionIcons[name] || sectionIcons.overview}</svg>;
-}
-
-function AdminLogin({ hasAdmin, onLogin, onVerify, onAuthenticated }) {
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
-  const [challenge, setChallenge] = useState('');
-  const [code, setCode] = useState('');
-  const [recovery, setRecovery] = useState(false);
-  const [fieldErrors, setFieldErrors] = useState({ email: '', password: '', code: '' });
-  const { process, run } = useProcess();
-  async function submit(event) {
-    event.preventDefault(); setError('');
-    const emailError = !email.trim() ? 'Enter your email address.' : !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email.trim()) ? 'That email doesn’t look complete.' : '';
-    const passwordError = password ? '' : 'Enter your password.';
-    setFieldErrors({ email: emailError, password: passwordError, code: '' });
-    if (emailError || passwordError) return;
-    setBusy(true);
-    try {
-      const result = await run({
-        title: 'Signing you in', steps: ['Checking your details', 'Verifying your password', 'Securing your session'],
-        successTitle: (value: any) => value?.challenge ? 'Password verified' : 'Welcome back',
-        task: () => onLogin(email.trim(), password),
-      });
-      if (result?.challenge) { setChallenge(result.challenge); setCode(''); setRecovery(false); setPassword(''); }
-      else onAuthenticated(result);
-    } catch (reason) { setError(reason.message); }
-    finally { setBusy(false); }
-  }
-  async function verify(event) {
-    event.preventDefault(); setError('');
-    const digits = code.replace(/\s/g, '');
-    const codeError = recovery ? (digits.length < 8 ? 'Enter the full recovery code, e.g. abcde-fghij.' : '') : (/^\d{6}$/.test(digits) ? '' : 'Enter the 6-digit code from your app.');
-    setFieldErrors((current) => ({ ...current, code: codeError }));
-    if (codeError) return;
-    setBusy(true);
-    try {
-      const result = await run({ title: 'Checking your code', steps: ['Checking your code', 'Securing your session', 'Opening your workspace'], successTitle: 'Welcome back', task: () => onVerify(challenge, code, recovery) });
-      onAuthenticated(result);
-    } catch (reason) {
-      setError(reason.message);
-      if (/again/i.test(reason.message) && /email and password/i.test(reason.message)) { setChallenge(''); setCode(''); }
-    } finally { setBusy(false); }
-  }
-  const overlay = <ProcessOverlay process={process} tone="light" />;
-  if (challenge) return <main className="admin-login-wrap"><div className="admin-login-card"><AdminBrand /><p className="admin-kicker">TWO-STEP VERIFICATION</p><h1>{recovery ? 'Use a recovery code.' : 'Enter your code.'}</h1><p className="admin-subtitle">{recovery ? 'Enter one of the recovery codes you saved when you turned on two-factor authentication. Each code works once.' : 'Open your authenticator app and enter the 6-digit code for this admin account.'}</p>
-    <form onSubmit={verify} className="admin-login-form admin-2fa-form" noValidate>
-      {recovery
-        ? <label>Recovery code<input key="recovery" autoComplete="off" autoCapitalize="none" spellCheck={false} required value={code} onChange={(event) => setCode(event.target.value)} placeholder="xxxxx-xxxxx" autoFocus /></label>
-        : <label>6-digit code<input key="totp" className="admin-2fa-input" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9 ]{6,7}" maxLength={7} required value={code} onChange={(event) => setCode(event.target.value.replace(/[^\d ]/g, ''))} placeholder="123 456" autoFocus /></label>}
-      {fieldErrors.code && <p className="field-error" role="alert">{fieldErrors.code}</p>}
-      {error && <p className="admin-error" role="alert">{error}</p>}
-      <AdminActionButton className="button button-dark" type="submit" loading={busy} loadingLabel="Verifying…">Verify and sign in <span aria-hidden="true">↗︎</span></AdminActionButton>
-      <div className="admin-2fa-links"><button type="button" className="admin-link-button" onClick={() => { setRecovery(!recovery); setCode(''); setError(''); }}>{recovery ? 'Use authenticator code instead' : 'Lost your phone? Use a recovery code'}</button><button type="button" className="admin-link-button" onClick={() => { setChallenge(''); setCode(''); setError(''); }}>← Back</button></div>
-    </form></div>{overlay}</main>;
-  return <main className="admin-login-wrap"><div className="admin-login-card"><AdminBrand />{hasAdmin ? <><p className="admin-kicker">PRIVATE ADMIN AREA</p><h1>Welcome back.</h1><p className="admin-subtitle">Sign in to manage your portfolio content and project enquiries.</p><form onSubmit={submit} className="admin-login-form" noValidate><label className={fieldErrors.email ? 'has-field-error' : ''}>Email address<input type="email" autoComplete="username" required value={email} onChange={(event) => { setEmail(event.target.value); if (fieldErrors.email) setFieldErrors((current) => ({ ...current, email: '' })); }} aria-invalid={Boolean(fieldErrors.email)} />{fieldErrors.email && <span className="field-error" role="alert">{fieldErrors.email}</span>}</label><label className={fieldErrors.password ? 'has-field-error' : ''}>Password<input type="password" autoComplete="current-password" required value={password} onChange={(event) => { setPassword(event.target.value); if (fieldErrors.password) setFieldErrors((current) => ({ ...current, password: '' })); }} aria-invalid={Boolean(fieldErrors.password)} />{fieldErrors.password && <span className="field-error" role="alert">{fieldErrors.password}</span>}</label>{error && <p className="admin-error" role="alert">{error}</p>}<AdminActionButton className="button button-dark" type="submit" loading={busy} loadingLabel="Signing in…">Sign in <span aria-hidden="true">↗︎</span></AdminActionButton></form></> : <><p className="admin-kicker">FIRST-TIME SETUP</p><h1>Create the owner account.</h1><p className="admin-subtitle">No admin account exists yet. Create one from the project terminal. Password entry is hidden while you type.</p><pre className="setup-command">npm run admin:create</pre><p className="admin-footnote">Keep the account password private. The public site does not expose admin links.</p></>}</div>{overlay}</main>;
 }
 
 function Field({ field, value, onChange, csrfToken, uploadImage, uploading = false }) {

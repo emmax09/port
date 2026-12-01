@@ -1,0 +1,107 @@
+/* ==========================================================================
+   Admin sign-in screen (src/AdminLogin.tsx). Self-contained: it does not rely on the
+   admin's own stylesheet, so it looks the same before and after anyone is signed in.
+   ========================================================================== */
+.al-screen {
+  --al-bg: #f6f4f2; --al-surface: #ffffff; --al-field: #ffffff; --al-ink: #1b1719; --al-ink-2: #4a4447; --al-muted: #7b7478;
+  --al-line: #e4dedb; --al-line-strong: #cfc7c3; --al-red: #d6423b; --al-red-dark: #bf332d; --al-red-soft: rgba(214, 66, 59, .1); --al-ring: rgba(214, 66, 59, .22);
+  --al-font: 'Barlow', 'Plus Jakarta Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  min-height: 100dvh; display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); background: var(--al-bg); color: var(--al-ink); font-family: var(--al-font); -webkit-font-smoothing: antialiased;
+}
+.al-screen[data-theme="dark"] {
+  --al-bg: #151214; --al-surface: #1c181b; --al-field: #211c20; --al-ink: #f5f3f2; --al-ink-2: #cfc9cb; --al-muted: #9a9396;
+  --al-line: #322c30; --al-line-strong: #453d42; --al-red-soft: rgba(214, 66, 59, .16); --al-ring: rgba(214, 66, 59, .32);
+}
+.al-screen *, .al-screen *::before, .al-screen *::after { box-sizing: border-box; }
+.al-screen :is(h1, h2, p, ul, pre) { margin: 0; }
+.al-screen svg { flex: none; }
+
+/* ---- brand panel (always dark, in both themes) ---- */
+.al-brand { position: relative; display: flex; flex-direction: column; justify-content: space-between; gap: 40px; min-height: 100dvh; padding: clamp(32px, 4vw, 56px); overflow: hidden; background: #120f12; color: #f5f3f2; isolation: isolate; }
+.al-brand-grid { position: absolute; inset: 0; z-index: -1; background-image: linear-gradient(#2a2428 1px, transparent 1px), linear-gradient(90deg, #2a2428 1px, transparent 1px); background-size: 56px 56px; opacity: .55; -webkit-mask-image: radial-gradient(ellipse 90% 80% at 70% 40%, #000 10%, transparent 75%); mask-image: radial-gradient(ellipse 90% 80% at 70% 40%, #000 10%, transparent 75%); }
+.al-brand-glow { position: absolute; z-index: -1; right: -18%; top: -12%; width: 78%; aspect-ratio: 1; border-radius: 50%; background: radial-gradient(circle, rgba(214, 66, 59, .42), rgba(214, 66, 59, 0) 66%); filter: blur(10px); animation: al-drift 14s ease-in-out infinite alternate; }
+.al-brand::after { content: ""; position: absolute; z-index: -1; left: -12%; bottom: -22%; width: 60%; aspect-ratio: 1; border-radius: 50%; background: radial-gradient(circle, rgba(214, 66, 59, .16), transparent 68%); }
+.al-brand-top, .al-top-brand { display: inline-flex; align-items: center; gap: 10px; }
+.al-wordmark { font-size: 21px; font-weight: 600; letter-spacing: -.01em; }
+.al-wordmark b { color: var(--al-red, #d6423b); font-weight: 700; }
+.al-brand .al-wordmark b { color: #e0524e; }
+.al-mark-ring { stroke: #d6423b; stroke-width: 6.4; }
+.al-mark-code { stroke: currentColor; stroke-width: 2.8; }
+.al-brand-body { max-width: 470px; }
+.al-brand-kicker { margin-bottom: 18px !important; color: #e0524e; font-size: 12.5px; font-weight: 600; letter-spacing: .18em; text-transform: uppercase; }
+.al-brand h2 { font-size: clamp(30px, 3.1vw, 44px); font-weight: 600; line-height: 1.1; letter-spacing: -.03em; text-wrap: balance; }
+.al-brand h2 span { color: #e0524e; }
+.al-points { display: grid; gap: 4px; margin-top: 34px !important; padding: 0; list-style: none; }
+.al-points li { display: flex; align-items: center; gap: 14px; padding: 14px 0; border-top: 1px solid rgba(255, 255, 255, .09); }
+.al-points li > span { display: grid; place-items: center; width: 38px; height: 38px; border-radius: 11px; background: rgba(214, 66, 59, .16); color: #ee6f6a; }
+.al-points strong { display: block; font-size: 15.5px; font-weight: 600; }
+.al-points small { display: block; margin-top: 2px; color: #a8a1a4; font-size: 13.5px; line-height: 1.45; }
+.al-brand-foot { display: flex; align-items: center; gap: 9px; color: #8f888b; font-size: 12.5px; letter-spacing: .14em; text-transform: uppercase; }
+.al-brand-foot::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: #3ecf8e; box-shadow: 0 0 0 4px rgba(62, 207, 142, .16); }
+
+/* ---- form side ---- */
+.al-side { display: grid; grid-template-rows: auto 1fr auto; min-width: 0; min-height: 100dvh; padding: clamp(20px, 3vw, 34px) clamp(20px, 5vw, 64px); }
+.al-top { display: flex; align-items: center; justify-content: flex-end; gap: 16px; min-height: 40px; }
+.al-top-brand { display: none; margin-right: auto; color: var(--al-ink); }
+.al-back { display: inline-flex; align-items: center; gap: 7px; min-height: 40px; padding: 0 14px; border: 1px solid var(--al-line); border-radius: 999px; color: var(--al-ink-2); font-size: 13.5px; font-weight: 500; text-decoration: none; transition: border-color .15s ease, color .15s ease; }
+.al-back:hover { border-color: var(--al-red); color: var(--al-red); }
+.al-panel { align-self: center; justify-self: center; width: min(420px, 100%); padding: 28px 0; animation: al-rise .45s cubic-bezier(.2, .8, .2, 1) both; }
+.al-step-icon { display: grid; place-items: center; width: 52px; height: 52px; margin-bottom: 20px; border-radius: 15px; background: var(--al-red-soft); color: var(--al-red); }
+.al-kicker { margin-bottom: 12px !important; color: var(--al-red); font-size: 12.5px; font-weight: 600; letter-spacing: .16em; text-transform: uppercase; }
+.al-panel h1 { color: var(--al-ink); font-size: clamp(30px, 3.4vw, 38px); font-weight: 600; line-height: 1.1; letter-spacing: -.03em; }
+.al-lead { margin-top: 10px !important; color: var(--al-muted); font-size: 15.5px; line-height: 1.6; }
+.al-form { display: grid; gap: 18px; margin-top: 30px; }
+.al-field { display: grid; gap: 8px; min-width: 0; }
+.al-field label { color: var(--al-ink); font-size: 13.5px; font-weight: 600; }
+.al-input { position: relative; display: flex; align-items: center; }
+.al-input > svg { position: absolute; left: 15px; color: var(--al-muted); pointer-events: none; transition: color .15s ease; }
+.al-input:focus-within > svg { color: var(--al-red); }
+.al-screen .al-input input, .al-screen .al-code { width: 100%; min-height: 54px; margin: 0; padding: 0 16px 0 46px; border: 1px solid var(--al-line-strong); border-radius: 14px; background: var(--al-field); color: var(--al-ink); font: 500 16px/1.2 var(--al-font); letter-spacing: 0; outline: 0; box-shadow: none; transition: border-color .15s ease, box-shadow .15s ease; }
+.al-screen .al-input input::placeholder, .al-screen .al-code::placeholder { color: var(--al-muted); opacity: .7; font-weight: 400; }
+.al-screen .al-input input:hover, .al-screen .al-code:hover { border-color: var(--al-muted); }
+.al-screen .al-input input:focus, .al-screen .al-code:focus { border-color: var(--al-red); box-shadow: 0 0 0 4px var(--al-ring); }
+.al-screen .al-input:has(.al-reveal) input { padding-right: 54px; }
+.al-screen .al-field.has-error :is(.al-input input, .al-code) { border-color: var(--al-red); }
+/* Browsers paint saved logins in their own colours: keep them on the page's palette. */
+.al-screen .al-input input:-webkit-autofill { -webkit-text-fill-color: var(--al-ink); box-shadow: 0 0 0 1000px var(--al-field) inset; caret-color: var(--al-ink); transition: background-color 9999s; }
+.al-screen .al-input input:-webkit-autofill:focus { box-shadow: 0 0 0 1000px var(--al-field) inset, 0 0 0 4px var(--al-ring); }
+.al-reveal { position: absolute; right: 7px; display: grid; place-items: center; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 10px; background: transparent; color: var(--al-muted); cursor: pointer; }
+.al-reveal:hover { background: var(--al-red-soft); color: var(--al-red); }
+.al-screen .al-code { padding: 0 16px; font: 700 28px/1 ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: .34em; text-align: center; font-variant-numeric: tabular-nums; }
+.al-field-error { display: flex; gap: 6px; color: var(--al-red); font-size: 13.5px; font-weight: 500; line-height: 1.4; }
+.al-hint { display: flex; align-items: center; gap: 6px; color: var(--al-muted); font-size: 13px; }
+.al-alert { display: flex; align-items: flex-start; gap: 10px; padding: 13px 14px; border: 1px solid color-mix(in srgb, var(--al-red) 40%, transparent); border-radius: 12px; background: var(--al-red-soft); color: var(--al-ink); font-size: 14px; line-height: 1.5; outline: 0; }
+.al-alert svg { margin-top: 2px; color: var(--al-red); }
+.al-screen .al-submit { display: inline-flex; align-items: center; justify-content: center; gap: 10px; width: 100%; min-height: 54px; margin-top: 4px; padding: 0 22px; border: 0; border-radius: 14px; background: var(--al-red); color: #fff; font: 600 16px/1 var(--al-font); cursor: pointer; box-shadow: 0 14px 26px -14px rgba(214, 66, 59, .9); transition: background .15s ease, transform .15s ease, box-shadow .15s ease; }
+.al-screen .al-submit:hover:not(:disabled) { background: var(--al-red-dark); }
+.al-screen .al-submit:hover:not(:disabled) svg:last-child { transform: translateX(3px); }
+.al-screen .al-submit svg { transition: transform .18s ease; }
+.al-screen .al-submit:active:not(:disabled) { transform: scale(.985); }
+.al-screen .al-submit:disabled { opacity: .8; cursor: progress; }
+.al-links { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; }
+.al-link { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0; border: 0; background: none; color: var(--al-red); font: 600 14px/1.3 var(--al-font); cursor: pointer; }
+.al-link:hover { text-decoration: underline; text-underline-offset: 3px; }
+.al-link.is-quiet { color: var(--al-muted); }
+.al-note { display: flex; align-items: flex-start; gap: 9px; margin-top: 26px !important; padding-top: 20px; border-top: 1px solid var(--al-line); color: var(--al-muted); font-size: 13.5px; line-height: 1.5; }
+.al-note svg { margin-top: 1px; color: var(--al-red); }
+.al-command { margin-top: 24px !important; padding: 16px 18px; border: 1px solid var(--al-line); border-radius: 14px; background: var(--al-field); color: var(--al-ink); font: 500 15px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; overflow-x: auto; }
+.al-foot { color: var(--al-muted); font-size: 12.5px; text-align: center; }
+.al-screen :is(a, button, input):focus-visible { outline: 2px solid var(--al-red); outline-offset: 3px; }
+.al-screen :is(.al-input input, .al-code):focus-visible { outline: 0; }
+@keyframes al-rise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+@keyframes al-drift { from { transform: translate(0, 0) scale(1); } to { transform: translate(-8%, 10%) scale(1.12); } }
+
+/* ---- smaller screens: the brand panel folds away and the logo moves above the form ---- */
+@media (max-width: 960px) {
+  .al-screen { grid-template-columns: minmax(0, 1fr); }
+  .al-brand { display: none; }
+  .al-top-brand { display: inline-flex; }
+  .al-side { background: radial-gradient(60% 40% at 100% 0%, var(--al-red-soft), transparent 70%), var(--al-bg); }
+}
+@media (max-width: 480px) {
+  .al-panel { padding: 20px 0; }
+  .al-back { padding: 0 12px; }
+  .al-screen .al-code { font-size: 24px; letter-spacing: .26em; }
+}
+@media (max-height: 700px) and (min-width: 961px) { .al-points small { display: none; } .al-points { margin-top: 22px !important; } }
+@media (prefers-reduced-motion: reduce) { .al-panel, .al-brand-glow { animation: none; } .al-screen .al-submit svg { transition: none; } }
