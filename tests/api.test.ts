@@ -1067,3 +1067,34 @@ test('analytics: page views are counted without personal data, robots and admins
   assert.equal((await admin.get('/api/admin/analytics/site?days=13').expect(200)).body.days, 30);
   run('DELETE FROM blog_posts WHERE id = ?', [id]);
 });
+
+test('pages arrive with their content inside them, so nothing has to load after opening', async () => {
+  const id = randomUUID(); const slug = `instant-${id.slice(0, 8)}`; const stamp = new Date().toISOString();
+  run("INSERT INTO blog_posts (id, title, slug, excerpt, body_markdown, status, published_at, created_at, updated_at) VALUES (?, ?, ?, 'A summary with a </script> in it', '## Section\n\nBody text.', 'published', ?, ?, ?)", [id, 'Instant <b>article</b>', slug, stamp, stamp, stamp]);
+  const sent = async (path) => {
+    const html = (await request(productionApp).get(path).expect(200)).text;
+    const block = html.match(/<script type="application\/json" id="codec-data">([\s\S]*?)<\/script>/);
+    assert.ok(block, `${path} carries its content`);
+    // The block is one well-formed element: nothing inside it can close it early.
+    assert.equal(html.split('id="codec-data"').length, 2);
+    return JSON.parse(block[1]);
+  };
+  // Every page gets the site content, exactly as the API would return it.
+  const home = await sent('/');
+  const fromApi = (await request(productionApp).get('/api/public/content').expect(200)).body;
+  assert.deepEqual(home['/public/content'], fromApi);
+  assert.ok(!('/public/posts' in home), 'the homepage is not sent what it does not use');
+  // The blog list and an article are sent what they would otherwise fetch.
+  const blog = await sent('/blog');
+  assert.deepEqual(blog['/public/posts'], (await request(productionApp).get('/api/public/posts').expect(200)).body);
+  const article = await sent(`/blog/${slug}`);
+  assert.deepEqual(article[`/public/posts/${slug}`], (await request(productionApp).get(`/api/public/posts/${slug}`).expect(200)).body);
+  assert.equal(article[`/public/posts/${slug}`].title, 'Instant <b>article</b>');
+  // Nothing private is sent, and pages that are not public content carry no block.
+  assert.ok(!JSON.stringify(home).match(/password|token_hash|csmcp_|refreshToken/i));
+  for (const path of ['/no-such-page', `/${getAdminPath() || 'admin'}`]) {
+    const html = (await request(productionApp).get(path)).text;
+    assert.ok(!html.includes('id="codec-data"'), `${path} carries no content block`);
+  }
+  run('DELETE FROM blog_posts WHERE id = ?', [id]);
+});

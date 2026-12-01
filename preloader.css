@@ -46,3 +46,18 @@ html.is-preloading { overflow: hidden; }
   .cover-ring { animation-duration: 2s; }
 }
 @keyframes pl-fade { from { opacity: 0; } to { opacity: 1; } }
+
+/* ---- loading a page other than the homepage: the brand mark with a turning arc, nothing else ---- */
+.page-loader { min-height: 100vh; min-height: 100dvh; display: grid; place-items: center; padding: 24px; background: #120f12; }
+.portfolio-app[data-theme="light"] .page-loader { background: #f7f4f2; }
+.page-loader-mark { width: 56px; height: auto; overflow: visible; opacity: 0; animation: page-loader-in .3s ease .25s forwards; }
+.page-loader-mark path { fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.page-loader-track { stroke: #2f2a2e; stroke-width: 6.4; }
+.portfolio-app[data-theme="light"] .page-loader-track { stroke: #e2dad5; }
+.page-loader-arc { stroke: #d6423b; stroke-width: 6.4; stroke-dasharray: 34 66; animation: page-loader-run 1.1s linear infinite; }
+.page-loader-code { stroke: #f5f3f2; stroke-width: 2.8; }
+.portfolio-app[data-theme="light"] .page-loader-code { stroke: #26211f; }
+/* Shown only if loading takes longer than a quarter of a second, so a fast page never flashes it. */
+@keyframes page-loader-in { to { opacity: 1; } }
+@keyframes page-loader-run { to { stroke-dashoffset: -100; } }
+@media (prefers-reduced-motion: reduce) { .page-loader-arc { animation-duration: 3s; } }

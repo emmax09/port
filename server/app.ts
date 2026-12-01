@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { createApiRouter, getUploadDirectory } from './api.ts';
 import { handleCoverUpload, handleMcp } from './autoblog.ts';
 import { all } from './db.ts';
+import { withLiveViews } from './engagement.ts';
 import { getPublicContent, getPublicPost, getPublicProject, getSetting, mapPost } from './content.ts';
 import { buildPageSchema, pageTitle, plainSummary, staticPageMeta } from '../src/seo.ts';
 import { buildLlmsTxt, buildRss, buildSitemap, findRedirect, getIndexNowKey, headExtras, recordCrawler, recordNotFound } from './seo.ts';
@@ -100,6 +101,8 @@ interface PageMetadata {
   imageUrl?: string;
   schema?: Record<string, unknown>;
   snapshot?: string;
+  /** What the page would otherwise fetch on arrival, keyed by the API path it would ask for. */
+  data?: Record<string, unknown>;
   headExtras?: string;
   updatedAt?: string;
   publishedAt?: string;
@@ -149,7 +152,25 @@ function getPageMetadata(req: Request): PageMetadata {
     updatedAt: project?.updatedAt || post?.updatedAt || '',
     publishedAt: post?.publishedAt || '',
     snapshot: renderSnapshot({ path, content, project, post, page }),
+    data: initialData({ path, content, project, post }),
   };
+}
+
+/**
+ * The content a page needs the moment it opens, sent inside the page itself. Without it the page
+ * arrives empty, shows a loading screen, and only then asks the server for its content. The keys
+ * are the API paths the page would have requested, so the same code reads either source.
+ */
+function initialData({ path, content, project, post }) {
+  const data: Record<string, unknown> = {
+    '/public/content': { ...content, chatbot: { ...(content.chatbot || {}), aiPowered: Boolean(process.env.OPENAI_API_KEY?.trim()) } },
+  };
+  if (path === '/blog') {
+    data['/public/posts'] = all("SELECT * FROM blog_posts WHERE status = 'published' AND (published_at IS NULL OR julianday(published_at) <= julianday('now')) ORDER BY published_at DESC").map((row) => withLiveViews(mapPost(row) as any));
+  }
+  if (post) data[`/public/posts/${encodeURIComponent(post.slug)}`] = withLiveViews(post as any);
+  if (project) data[`/public/projects/${encodeURIComponent(project.slug)}`] = project;
+  return data;
 }
 
 /**
@@ -249,6 +270,12 @@ function renderPageHead(template, page) {
   if (page.schema) {
     const json = JSON.stringify(page.schema).replace(/</g, '\\u003c');
     html = html.replace(/<\/head>/i, () => `<script type="application/ld+json" id="page-schema">${json}</script>\n</head>`);
+  }
+  if (page.data) {
+    // A data block, not a script: the browser never runs it, so it is allowed by the content policy.
+    // "<" is written as \u003c so nothing inside it can end the block early.
+    const json = JSON.stringify(page.data).replace(/</g, '\\u003c').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029');
+    html = html.replace(/<\/body>/i, () => `<script type="application/json" id="codec-data">${json}</script>\n</body>`);
   }
   if (page.snapshot) {
     html = /<div id="root"><\/div>/i.test(html)

@@ -64,15 +64,28 @@ function useStaticPageMeta(path: string) {
   usePageMeta(meta?.title || '', meta?.description || '');
 }
 
+// Content the server sent inside the page (see initialData in server/app.ts), keyed by the API
+// path that would otherwise be fetched. With it a page is complete the moment it opens; without
+// it (in development, or if the block is missing) the page fetches as before.
+let sentWithPage: Record<string, any> | null = null;
+function initialData(path: string) {
+  if (sentWithPage === null) {
+    try { sentWithPage = JSON.parse(document.getElementById('codec-data')?.textContent || '{}') || {}; }
+    catch { sentWithPage = {}; }
+  }
+  return sentWithPage![path] ?? null;
+}
+
 function useLivePublicData(path: string, unavailableState: 'missing' | 'error' = 'missing') {
-  const [data, setData] = useState(null);
-  const [state, setState] = useState('loading');
+  const [data, setData] = useState(() => initialData(path));
+  const [state, setState] = useState(() => (initialData(path) ? 'ready' : 'loading'));
 
   useEffect(() => {
     let active = true;
     let requestInFlight = false;
-    setData(null);
-    setState('loading');
+    const sent = initialData(path);
+    setData(sent);
+    setState(sent ? 'ready' : 'loading');
 
     const refresh = async (initial = false) => {
       if (requestInFlight || document.visibilityState === 'hidden') return;
@@ -1948,6 +1961,8 @@ function PublicHome({ content }) {
 }
 
 function LoadError({ message, retry = null }: { message: string; retry?: (() => void) | null }) {
+  // While content is on its way: the brand mark with a turning arc. With a retry button it is a message instead.
+  if (!retry) return <main className="page-loader" role="status" aria-live="polite"><svg className="page-loader-mark" viewBox="0 0 40 42" aria-hidden="true" focusable="false"><path className="page-loader-track" d="M32 7C21 1 11 4 6 13 1 22 4 34 13 38c7 4 14 1 19-3" pathLength={100} /><path className="page-loader-arc" d="M32 7C21 1 11 4 6 13 1 22 4 34 13 38c7 4 14 1 19-3" pathLength={100} /><path className="page-loader-code" d="m21 16-6 5 6 5m4 1 4-12" /></svg><span className="sr-only">{message}</span></main>;
   return <main className="app-loading"><div className="loading-mark"><span className="code-mark">&lt;/&gt;</span></div><p>{message}</p>{retry && <SharedActionButton type="button" onClick={retry} label="Try again" icon={<svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.34-5.66M20 4v6h-6" /></svg>} />}</main>;
 }
 
@@ -1956,8 +1971,8 @@ function LoadError({ message, retry = null }: { message: string; retry?: (() => 
 const themeStorageKey = 'portfolio-theme-v2';
 
 export default function App() {
-  const [content, setContent] = useState(null);
-  const [state, setState] = useState('loading');
+  const [content, setContent] = useState(() => initialData('/public/content'));
+  const [state, setState] = useState(() => (initialData('/public/content') ? 'ready' : 'loading'));
   const [reload, setReload] = useState(0);
   const [theme, setTheme] = useState(() => {
     // Dark is the default; light only when the visitor has picked it.
