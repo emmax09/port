@@ -7,6 +7,7 @@
 // change, so writing once per page view would be wasteful on a busy article.
 import { createHash } from 'node:crypto';
 import { all, one, run, transaction } from './db.ts';
+import { beforeAnalyticsReport, trackPostEvent } from './analytics.ts';
 
 const livePost = "status = 'published' AND (published_at IS NULL OR julianday(published_at) <= julianday('now'))";
 const fail = (message: string, status = 400) => Object.assign(new Error(message), { status });
@@ -50,6 +51,7 @@ export function flushViews() {
   }
   return written;
 }
+beforeAnalyticsReport(flushViews);
 function scheduleFlush() {
   if (flushTimer) return;
   flushTimer = setTimeout(() => { flushTimer = null; flushViews(); }, 20_000);
@@ -66,6 +68,7 @@ export function recordView(slug: unknown, visitorValue: unknown) {
     if (seen.size >= SEEN_LIMIT) seen = new Set();
     seen.add(key);
     pendingViews.set(post.id, waitingViews(post.id) + 1);
+    trackPostEvent(post.id, 'views');
     scheduleFlush();
   }
   return { views: post.view_count + waitingViews(post.id) };
@@ -84,6 +87,7 @@ export function setLike(slug: unknown, visitorValue: unknown, liked: unknown) {
     // Counted from the rows themselves, so the number can never drift from the truth.
     run('UPDATE blog_posts SET like_count = (SELECT COUNT(*) FROM blog_post_likes WHERE post_id = ?) WHERE id = ?', [post.id, post.id]);
   });
+  if (want !== exists) trackPostEvent(post.id, 'likes', want ? 1 : -1);
   const likes = (one('SELECT like_count FROM blog_posts WHERE id = ?', [post.id]) as any).like_count;
   return { liked: want, likes };
 }
@@ -105,6 +109,7 @@ export function recordShare(slug: unknown, visitorValue: unknown, channel: unkno
   if (shared.size >= SEEN_LIMIT) shared = new Set();
   shared.add(key);
   run('UPDATE blog_posts SET share_count = share_count + 1 WHERE id = ?', [post.id]);
+  trackPostEvent(post.id, 'shares');
   return { shares: post.share_count + 1 };
 }
 

@@ -999,3 +999,71 @@ test('article engagement: views are counted once per reader, likes can be taken 
   assert.deepEqual([edited.title, edited.views, edited.likes, edited.shares], ['Engagement test article, edited', 2, 1, 2]);
   run('DELETE FROM blog_posts WHERE id IN (?, ?)', [id, draftId]);
 });
+
+test('analytics: page views are counted without personal data, robots and admins are left out, and the reports add up', async () => {
+  const { sha256 } = await import('../server/security.ts');
+  const { flushAnalytics, siteDay } = await import('../server/analytics.ts');
+  const { all: readAll } = await import('../server/db.ts');
+  const userId = randomUUID(); const sessionToken = randomUUID() + randomUUID(); const now = new Date();
+  run('INSERT INTO admin_users (id, email, password_hash, role, created_at) VALUES (?, ?, ?, ?, ?)', [userId, 'analytics-admin@example.test', await hashPassword('analytics passphrase is long'), 'admin', now.toISOString()]);
+  run('INSERT INTO admin_sessions (token_hash, id, user_id, csrf_token, expires_at, created_at, last_seen_at) VALUES (?, ?, ?, ?, ?, ?, ?)', [sha256(sessionToken), randomUUID(), userId, randomUUID(), new Date(now.getTime() + 3600000).toISOString(), now.toISOString(), now.toISOString()]);
+  const admin = request.agent(app); admin.set('Cookie', `codec_sid=${sessionToken}`);
+  await request(app).get('/api/admin/analytics/site').expect(401);
+  await request(app).get('/api/admin/analytics/articles').expect(401);
+
+  flushAnalytics();
+  const before = (await admin.get('/api/admin/analytics/site?days=7').expect(200)).body;
+  const chrome = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36';
+  const safari = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1';
+  const track = (body, agent = chrome) => request(app).post('/api/public/track').set('Origin', origin).set('User-Agent', agent).send(body);
+  const ada = 'visitor-ada-0123456789abcdef'; const ben = 'visitor-ben-0123456789abcdef';
+
+  // Ada arrives from Google on a computer and looks at two pages; Ben arrives from WhatsApp on a phone.
+  assert.deepEqual((await track({ visitor: ada, path: '/', referrer: 'https://www.google.com/search?q=web+designer', width: 1440 }).expect(200)).body, { counted: true });
+  await track({ visitor: ada, path: '/blog?page=2', referrer: `${origin}/`, width: 1440 }).expect(200);
+  await track({ visitor: ada, path: '/', referrer: `${origin}/blog`, width: 1440 }).expect(200);
+  await track({ visitor: ben, path: '/', referrer: 'https://wa.me/', width: 390 }, safari).expect(200);
+  // Not counted: robots, a signed-in admin, and requests from another site.
+  assert.deepEqual((await track({ visitor: 'visitor-bot-0123456789abcdef', path: '/', width: 1200 }, 'Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)').expect(200)).body, { counted: false });
+  assert.deepEqual((await admin.post('/api/public/track').set('Origin', origin).set('User-Agent', chrome).send({ visitor: 'visitor-own-0123456789abcdef', path: '/', width: 1440 }).expect(200)).body, { counted: false });
+  await request(app).post('/api/public/track').set('Origin', 'https://evil.example').set('User-Agent', chrome).send({ visitor: ada, path: '/' }).expect(403);
+  // Refused: no reader id, and addresses that are not pages.
+  await track({ path: '/' }).expect(400);
+  await track({ visitor: ada, path: 'https://evil.example/' }).expect(400);
+  await track({ visitor: ada, path: '/api/admin/settings' }).expect(400);
+
+  const site = (await admin.get('/api/admin/analytics/site?days=7').expect(200)).body;
+  assert.equal(site.totals.views - before.totals.views, 4);
+  assert.equal(site.totals.visitors - before.totals.visitors, 2, 'two people, however many pages they opened');
+  assert.equal(site.series.length, 7); assert.equal(site.series.at(-1).day, siteDay());
+  const page = (path) => site.pages.find((item) => item.path === path) || { views: 0, visitors: 0 };
+  const pageBefore = (path) => before.pages.find((item) => item.path === path) || { views: 0, visitors: 0 };
+  assert.equal(page('/').views - pageBefore('/').views, 3); assert.equal(page('/').visitors - pageBefore('/').visitors, 2);
+  assert.equal(page('/blog').views - pageBefore('/blog').views, 1, 'the query string is dropped');
+  assert.equal(page('/').name, 'Home');
+  const dim = (list, listBefore, key) => (list.find((item) => item.key === key)?.views || 0) - (listBefore.find((item) => item.key === key)?.views || 0);
+  // Where a visit came from is recorded on arrival only, not on the pages opened afterwards.
+  assert.equal(dim(site.sources, before.sources, 'search'), 1); assert.equal(dim(site.sources, before.sources, 'social'), 1);
+  assert.equal(dim(site.referrers, before.referrers, 'google.com'), 1);
+  assert.equal(dim(site.devices, before.devices, 'desktop'), 3); assert.equal(dim(site.devices, before.devices, 'phone'), 1);
+  assert.equal(dim(site.browsers, before.browsers, 'Safari'), 1);
+  assert.ok(site.outcomes.some((item) => item.key === 'inquiries'));
+  // Nothing that identifies a person is written down.
+  const stored = JSON.stringify([readAll('SELECT * FROM analytics_site_daily'), readAll('SELECT * FROM analytics_pages_daily'), readAll('SELECT * FROM analytics_dimensions_daily')]);
+  assert.ok(!stored.includes(ada) && !stored.includes('web+designer') && !/\d+\.\d+\.\d+\.\d+/.test(stored));
+
+  // Articles: a view, a like and a share show up in the daily history and the per-article table.
+  const id = randomUUID(); const slug = `analytics-${id.slice(0, 8)}`; const stamp = now.toISOString();
+  run("INSERT INTO blog_posts (id, title, slug, excerpt, body_markdown, categories_json, status, published_at, created_at, updated_at) VALUES (?, 'Analytics test article', ?, 'x', 'y', '[\"Testing\"]', 'published', ?, ?, ?)", [id, slug, stamp, stamp, stamp]);
+  const act = (what, body) => request(app).post(`/api/public/posts/${slug}/${what}`).set('Origin', origin).send(body).expect(200);
+  await act('view', { visitor: ada }); await act('view', { visitor: ben }); await act('like', { visitor: ada, liked: true }); await act('share', { visitor: ben, channel: 'x' });
+  const articles = (await admin.get('/api/admin/analytics/articles?days=30').expect(200)).body;
+  const row = articles.articles.find((item) => item.id === id);
+  assert.deepEqual([row.views, row.periodViews, row.likes, row.shares, row.engagement, row.writer], [2, 2, 1, 1, 100, 'you']);
+  assert.equal(articles.series.at(-1).views >= 2, true);
+  assert.ok(articles.categories.some((item) => item.name === 'Testing' && item.views === 2));
+  assert.equal(articles.series.length, 30);
+  // An unknown period falls back to 30 days rather than failing.
+  assert.equal((await admin.get('/api/admin/analytics/site?days=13').expect(200)).body.days, 30);
+  run('DELETE FROM blog_posts WHERE id = ?', [id]);
+});

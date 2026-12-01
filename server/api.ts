@@ -1,3 +1,4 @@
+import { articleAnalytics, siteAnalytics, trackPageView } from './analytics.ts';
 import { engagementFor, likedPosts, recordShare, recordView, setLike, withLiveViews } from './engagement.ts';
 import { autoblogOverview, createAutoblogToken, revokeAutoblogToken, saveAutoblogSettings } from './autoblog.ts';
 import { DAY_LABELS, bookingCalendarFile, completeGoogleConnect, createBooking, deleteBooking, disconnectGoogle, formatWhen, getBookingSettings, googleConnectUrl, googleStatus, listBookings, openSlots, publicBookingInfo, saveBookingSettings, updateBooking } from './bookings.ts';
@@ -446,6 +447,10 @@ function makeAdminRouter() {
     logActivity(req.admin.id, 'deleted', 'settings', 'autoblog', 'Removed the auto-blog access key');
     return res.json(autoblogOverview());
   });
+
+  /* ---------------- Analytics ---------------- */
+  router.get('/analytics/site', (req, res, next) => { try { return res.json(siteAnalytics(req.query.days)); } catch (error) { return next(error); } });
+  router.get('/analytics/articles', (req, res, next) => { try { return res.json(articleAnalytics(req.query.days)); } catch (error) { return next(error); } });
 
   /* ---------------- Leads ---------------- */
   router.get('/leads', (_req, res) => {
@@ -1088,6 +1093,15 @@ export function createApiRouter() {
     const post = getPublicPost(req.params.slug);
     if (!post) return res.status(404).json({ error: 'Article not found.' });
     return res.json(withLiveViews(post as any));
+  });
+  // One page view, for the Analytics screen. Robots and a signed-in admin are not counted.
+  router.post('/public/track', requireSameOrigin, limiter('track', 900, 60 * 60 * 1000), (req, res, next) => {
+    try {
+      const ownHost = String(req.headers.host || '');
+      const result = trackPageView({ visitor: req.body?.visitor, path: req.body?.path, referrer: req.body?.referrer, width: req.body?.width, agent: String(req.headers['user-agent'] || ''), ownHost, isAdmin: String(req.headers.cookie || '').includes(`${SESSION_COOKIE}=`) });
+      res.setHeader('Cache-Control', 'no-store');
+      return res.json(result);
+    } catch (error) { return engagementError(error, next); }
   });
   /* ---- Reader engagement on articles: views, likes and shares ---- */
   router.get('/public/posts/:slug/engagement', (req, res, next) => {

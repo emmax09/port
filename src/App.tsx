@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { useScrollProgress, useScrollReveal } from './scrollReveal.ts';
 import { useSiteInteractions } from './interactions.ts';
 import { HomePreloader, coverClick } from './Preloader.tsx';
-import { LikeButton, PostStats, useArticleEngagement } from './Engagement.tsx';
+import { LikeButton, PostStats, readerId, useArticleEngagement } from './Engagement.tsx';
 import { checkEmail, checkName, ProcessOverlay, useProcess } from './ProcessOverlay.tsx';
 import { ChatRichText } from './ChatRichText.tsx';
 import { BookingButton, BookingCallout, BookingPage, useBookingInfo } from './Booking.tsx';
@@ -2027,6 +2027,15 @@ export default function App() {
   useScrollReveal(`${pathname}|${state}`);
   useScrollProgress();
   useSiteInteractions(`${pathname}|${state}`);
+  // One anonymous page view for the admin's Analytics screen. Skipped when the browser asks not to be tracked.
+  useEffect(() => {
+    const nav: any = navigator;
+    if (nav.doNotTrack === '1' || nav.globalPrivacyControl === true) return undefined;
+    const timer = window.setTimeout(() => {
+      apiRequest('/public/track', { method: 'POST', keepalive: true, body: { visitor: readerId(), path: window.location.pathname, referrer: document.referrer, width: window.innerWidth } }).catch(() => { /* Counting must never get in a visitor's way. */ });
+    }, 700);
+    return () => window.clearTimeout(timer);
+  }, []);
 
   // The standalone services page was retired; send old links to the homepage section.
   useEffect(() => { if (pathname === '/services') window.location.replace('/#services'); }, [pathname]);
