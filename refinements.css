@@ -1468,3 +1468,52 @@ html { font-variant-emoji: text; }
 /* Hero, two columns: always start below the floating header. On a short window the text column
    fills the height, and without this the first heading line slid underneath the header. */
 @media (min-width: 1041px) { #root .portfolio-app .hero .hero-inner { padding-top: 128px; padding-bottom: 40px; } }
+
+/* =====================================================================
+   Article engagement: views, likes and shares on blog cards and the article page
+   ===================================================================== */
+#root .portfolio-app .post-stats { display: inline-flex; align-items: center; gap: 4px; color: var(--bk-muted); font: 500 12.5px/1 var(--sans, sans-serif); font-variant-numeric: tabular-nums; }
+#root .portfolio-app .post-stats svg { width: 15px; height: 15px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+#root .portfolio-app .post-stat { display: inline-flex; align-items: center; gap: 5px; min-height: 30px; padding: 0 7px; white-space: nowrap; }
+#root .portfolio-app .post-stat.is-liked { color: var(--accent); }
+#root .portfolio-app .post-stat.is-liked .heart-shape { fill: currentColor; }
+#root .portfolio-app .like-button { display: inline-flex; align-items: center; justify-content: center; gap: 5px; margin: 0; border: 1px solid transparent; background: transparent; color: inherit; font: inherit; font-variant-numeric: tabular-nums; white-space: nowrap; cursor: pointer; transition: color .15s ease, background .15s ease, border-color .15s ease, transform .15s ease; }
+#root .portfolio-app .like-button svg { width: 15px; height: 15px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+#root .portfolio-app .like-button .heart-shape { transition: fill .15s ease; }
+#root .portfolio-app .like-button.is-chip { min-height: 30px; padding: 0 9px; border-radius: 999px; }
+#root .portfolio-app .like-button.is-chip:hover { background: var(--bk-soft); color: var(--accent); }
+#root .portfolio-app .like-button.is-liked { color: var(--accent); }
+#root .portfolio-app .like-button.is-liked .heart-shape { fill: currentColor; }
+#root .portfolio-app .like-button.is-liked svg { animation: like-pop .36s cubic-bezier(.2, 1.6, .4, 1); }
+#root .portfolio-app .like-button:active { transform: scale(.94); }
+#root .portfolio-app .like-button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+#root .portfolio-app .like-button.is-large { gap: 9px; min-height: 46px; padding: 0 18px; border-color: var(--bk-line); border-radius: 12px; background: var(--bk-surface); color: var(--bk-ink); font: 600 14.5px/1 var(--sans, sans-serif); }
+#root .portfolio-app .like-button.is-large svg { width: 18px; height: 18px; }
+#root .portfolio-app .like-button.is-large b { padding-left: 9px; border-left: 1px solid var(--bk-line); color: var(--bk-muted); font-weight: 600; }
+#root .portfolio-app .like-button.is-large:hover { border-color: var(--accent); color: var(--accent); }
+#root .portfolio-app .like-button.is-large.is-liked { border-color: var(--accent); background: var(--bk-soft); color: var(--accent); }
+#root .portfolio-app .like-button.is-large.is-liked b { border-left-color: color-mix(in srgb, var(--accent) 35%, transparent); color: var(--accent); }
+@keyframes like-pop { 0% { transform: scale(.7); } 60% { transform: scale(1.28); } 100% { transform: scale(1); } }
+
+/* Blog cards: the numbers sit beside "Read article". */
+#root .portfolio-app .journal-post-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; margin-top: auto; }
+#root .portfolio-app .journal-post-foot .journal-post-link { margin-top: 0; }
+#root .portfolio-app .journal-post-foot .post-stats { margin-right: -7px; }
+#root .portfolio-app .post-card .post-stats { margin: 12px 0 0 -7px; }
+/* Featured article: over the cover, so always light on dark. */
+#root .portfolio-app .post-stats.is-on-cover { margin-left: auto; color: rgba(255, 255, 255, .82); }
+#root .portfolio-app .post-stats.is-on-cover + b { margin-left: 14px; }
+/* Article page. */
+#root .portfolio-app .post-stats.is-header { margin-left: auto; font-size: 13.5px; }
+#root .portfolio-app .post-stats.is-header svg { width: 16px; height: 16px; }
+#root .portfolio-app .article-like { margin-top: 18px; padding-top: 18px; border-top: 1px solid var(--bk-line); }
+#root .portfolio-app .article-like .like-button { width: 100%; }
+#root .portfolio-app .article-engage { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 20px; margin: clamp(28px, 4vw, 44px) 0 0; padding: 20px 22px; border: 1px solid var(--bk-line); border-radius: 16px; background: var(--bk-surface); }
+#root .portfolio-app .article-engage > div { flex: 1 1 220px; min-width: 0; }
+#root .portfolio-app .article-engage strong { display: block; color: var(--bk-ink); font: 600 17px/1.3 var(--display, sans-serif); letter-spacing: -.01em; }
+#root .portfolio-app .article-engage span { color: var(--bk-muted); font-size: 14px; }
+@media (max-width: 560px) {
+  #root .portfolio-app .post-stats.is-header { flex-basis: 100%; margin: 10px 0 0 -7px; }
+  #root .portfolio-app .article-engage .like-button { flex: 1 1 auto; }
+}
+@media (prefers-reduced-motion: reduce) { #root .portfolio-app .like-button.is-liked svg { animation: none; } #root .portfolio-app .like-button:active { transform: none; } }

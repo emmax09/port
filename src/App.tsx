@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { useScrollProgress, useScrollReveal } from './scrollReveal.ts';
 import { useSiteInteractions } from './interactions.ts';
 import { HomePreloader, coverClick } from './Preloader.tsx';
+import { LikeButton, PostStats, useArticleEngagement } from './Engagement.tsx';
 import { checkEmail, checkName, ProcessOverlay, useProcess } from './ProcessOverlay.tsx';
 import { ChatRichText } from './ChatRichText.tsx';
 import { BookingButton, BookingCallout, BookingPage, useBookingInfo } from './Booking.tsx';
@@ -725,7 +726,7 @@ function FaqSection({ faqs = [] }) {
 }
 
 function PostCard({ post }) {
-  return <article className="post-card"><a className="post-cover" href={`/blog/${encodeURIComponent(post.slug)}`}>{post.coverImage ? <img src={post.coverImage} alt={post.coverAlt || ''} loading="lazy" /> : <span>CODECSTUDIO / NOTES</span>}</a><div className="post-card-meta">{prettyDate(post.publishedAt)}{post.categories?.[0] && <span>{post.categories[0]}</span>}</div><h3><a href={`/blog/${encodeURIComponent(post.slug)}`}>{post.title}</a></h3><p>{post.excerpt}</p></article>;
+  return <article className="post-card"><a className="post-cover" href={`/blog/${encodeURIComponent(post.slug)}`}>{post.coverImage ? <img src={post.coverImage} alt={post.coverAlt || ''} loading="lazy" /> : <span>CODECSTUDIO / NOTES</span>}</a><div className="post-card-meta">{prettyDate(post.publishedAt)}{post.categories?.[0] && <span>{post.categories[0]}</span>}</div><h3><a href={`/blog/${encodeURIComponent(post.slug)}`}>{post.title}</a></h3><p>{post.excerpt}</p><PostStats post={post} /></article>;
 }
 
 function JournalPostCard({ post }) {
@@ -740,7 +741,7 @@ function JournalPostCard({ post }) {
       <div className="journal-post-meta"><span>{category}</span>{post.publishedAt && <time dateTime={post.publishedAt}>{prettyDate(post.publishedAt)}</time>}</div>
       <h3><a href={`/blog/${encodeURIComponent(post.slug)}`}>{post.title}</a></h3>
       <p>{post.excerpt}</p>
-      <a className="journal-post-link" href={`/blog/${encodeURIComponent(post.slug)}`}>Read article <span aria-hidden="true"><ArrowGlyph /></span></a>
+      <div className="journal-post-foot"><a className="journal-post-link" href={`/blog/${encodeURIComponent(post.slug)}`}>Read article <span aria-hidden="true"><ArrowGlyph /></span></a><PostStats post={post} /></div>
     </div>
   </article>;
 }
@@ -1180,7 +1181,7 @@ function BlogIndexPage() {
         <a className={`blog-featured-card${posts[0].coverImage ? '' : ' is-placeholder'}`} href={`/blog/${encodeURIComponent(posts[0].slug)}`}>
           {posts[0].coverImage && <img src={posts[0].coverImage} alt={posts[0].coverAlt || ''} fetchPriority="high" />}
           {posts[0].coverImage && posts[0].coverLabel && <span className="cover-inscription is-large" aria-hidden="true">{posts[0].coverLabel}</span>}
-          <div className="blog-featured-content"><span className="blog-featured-category">{posts[0].categories?.[0] || 'Field notes'}</span><h2 id="blog-featured-title">{posts[0].title}</h2><p>{posts[0].excerpt}</p><div className="blog-featured-byline"><span className="blog-author-mark">{(posts[0].author || brand.name).slice(0, 1).toUpperCase()}</span><span>{posts[0].author || brand.name}{posts[0].publishedAt && <> <i aria-hidden="true">·</i> {prettyDate(posts[0].publishedAt)}</>}</span><b aria-hidden="true"><ArrowGlyph /></b></div></div>
+          <div className="blog-featured-content"><span className="blog-featured-category">{posts[0].categories?.[0] || 'Field notes'}</span><h2 id="blog-featured-title">{posts[0].title}</h2><p>{posts[0].excerpt}</p><div className="blog-featured-byline"><span className="blog-author-mark">{(posts[0].author || brand.name).slice(0, 1).toUpperCase()}</span><span>{posts[0].author || brand.name}{posts[0].publishedAt && <> <i aria-hidden="true">·</i> {prettyDate(posts[0].publishedAt)}</>}</span><PostStats post={posts[0]} interactive={false} className="is-on-cover" /><b aria-hidden="true"><ArrowGlyph /></b></div></div>
         </a>
       </section>}
       <section className="section-wrap blog-library" aria-labelledby="blog-library-title" ref={libraryRef}>
@@ -1202,6 +1203,7 @@ function BlogArticlePage({ slug, recentPosts = [] }) {
   const { data: post, state } = useLivePublicData(`/public/posts/${encodeURIComponent(slug)}`);
   const brand = useContext(BrandContext);
   const [shareStatus, setShareStatus] = useState('');
+  const { trackShare } = useArticleEngagement(state === 'ready' || post ? post : null);
   usePageMeta(state === 'missing' ? 'Page not found' : post?.seoTitle || post?.title || 'Article', state === 'missing' ? 'This article is unavailable.' : plainSummary(post?.seoDescription || post?.excerpt), post?.canonicalUrl, post?.socialImage || post?.coverImage, 'article');
   if (state === 'loading') return <main id="main" className="public-page section-wrap"><p className="loading-line">Loading article…</p></main>;
   if (state === 'missing') return <NotFound />;
@@ -1233,6 +1235,7 @@ function BlogArticlePage({ slug, recentPosts = [] }) {
         if (!copied) throw new Error('Clipboard copy failed');
       }
       showShareStatus('Link copied');
+      trackShare('copy');
     } catch {
       showShareStatus('Could not copy the link');
     }
@@ -1245,6 +1248,7 @@ function BlogArticlePage({ slug, recentPosts = [] }) {
     try {
       await navigator.share({ title: post.title, text: post.excerpt, url: shareUrl });
       showShareStatus('Shared');
+      trackShare('native');
     } catch (error) {
       if (error?.name !== 'AbortError') showShareStatus('Sharing unavailable');
     }
@@ -1262,25 +1266,27 @@ function BlogArticlePage({ slug, recentPosts = [] }) {
   });
   return <main id="main" className="article-page section-wrap">
     <a className="article-back-link" href="/blog"><span aria-hidden="true">←</span> Back to journal</a>
-    <header className="article-header"><p className="eyebrow">{post.categories?.join(' · ') || 'FIELD NOTES'}</p><h1>{post.title}</h1><p className="article-excerpt">{post.excerpt}</p><div className="article-byline"><span className="article-author-mark">{(post.author || brand.name || 'C').slice(0, 1).toUpperCase()}</span><span className="article-author-detail"><strong>{post.author || brand.name}</strong><small>{post.publishedAt && <><time dateTime={post.publishedAt}>{prettyDate(post.publishedAt)}</time><i aria-hidden="true">·</i></>}{readingMinutes} min read</small></span><span className="article-brand-tag">{brand.name.toUpperCase()} / JOURNAL</span></div></header>
+    <header className="article-header"><p className="eyebrow">{post.categories?.join(' · ') || 'FIELD NOTES'}</p><h1>{post.title}</h1><p className="article-excerpt">{post.excerpt}</p><div className="article-byline"><span className="article-author-mark">{(post.author || brand.name || 'C').slice(0, 1).toUpperCase()}</span><span className="article-author-detail"><strong>{post.author || brand.name}</strong><small>{post.publishedAt && <><time dateTime={post.publishedAt}>{prettyDate(post.publishedAt)}</time><i aria-hidden="true">·</i></>}{readingMinutes} min read</small></span><PostStats post={post} interactive={false} className="is-header" /></div></header>
     {post.coverImage && <figure className="article-cover-wrap"><img className="article-cover" src={post.coverImage} alt={post.coverAlt || ''} /> </figure>}
     {(post.contentBlocks?.length || post.bodyHtml) && <section className="article-reading-layout" aria-label="Article content">
       <aside className="article-outline">
         <div className="article-outline-heading"><p>In this article</p><span>{String(articleSections.length).padStart(2, '0')} sections</span></div>
         {articleSections.length > 0 ? <nav aria-label="Article sections">{articleSections.map((section, index) => <a href={`#${section.id}`} key={section.id}><span>{String(index + 1).padStart(2, '0')}</span><strong>{section.title}</strong><i aria-hidden="true"><ArrowGlyph down /></i></a>)}</nav> : <p className="article-outline-empty">A short read from the codecSTUDIO journal.</p>}
         <div className="article-outline-footer"><span>Reading time</span><strong>{readingMinutes} min</strong></div>
+        <div className="article-like"><LikeButton post={post} variant="large" /></div>
         <div className="article-share"><p>Share this article</p><div className="article-share-actions">
           <button type="button" onClick={shareArticle} aria-label="Share article" title="Share article"><ArticleShareIcon kind="share" /></button>
-          <a href={`https://www.linkedin.com/sharing/share-offsite/?url=${encodedShareUrl}`} target="_blank" rel="noopener noreferrer" aria-label="Share on LinkedIn" title="Share on LinkedIn"><ArticleShareIcon kind="linkedin" /></a>
-          <a href={`https://www.facebook.com/sharer/sharer.php?u=${encodedShareUrl}`} target="_blank" rel="noopener noreferrer" aria-label="Share on Facebook" title="Share on Facebook"><ArticleShareIcon kind="facebook" /></a>
-          <a href={`https://twitter.com/intent/tweet?url=${encodedShareUrl}&text=${encodedShareTitle}`} target="_blank" rel="noopener noreferrer" aria-label="Share on X" title="Share on X"><ArticleShareIcon kind="x" /></a>
-          <a href={`https://wa.me/?text=${encodedShareText}`} target="_blank" rel="noopener noreferrer" aria-label="Share on WhatsApp" title="Share on WhatsApp"><ArticleShareIcon kind="whatsapp" /></a>
-          <a href={`mailto:?subject=${encodedShareTitle}&body=${encodedShareText}`} aria-label="Share by email" title="Share by email"><ArticleShareIcon kind="email" /></a>
+          <a href={`https://www.linkedin.com/sharing/share-offsite/?url=${encodedShareUrl}`} target="_blank" rel="noopener noreferrer" onClick={() => trackShare('linkedin')} aria-label="Share on LinkedIn" title="Share on LinkedIn"><ArticleShareIcon kind="linkedin" /></a>
+          <a href={`https://www.facebook.com/sharer/sharer.php?u=${encodedShareUrl}`} target="_blank" rel="noopener noreferrer" onClick={() => trackShare('facebook')} aria-label="Share on Facebook" title="Share on Facebook"><ArticleShareIcon kind="facebook" /></a>
+          <a href={`https://twitter.com/intent/tweet?url=${encodedShareUrl}&text=${encodedShareTitle}`} target="_blank" rel="noopener noreferrer" onClick={() => trackShare('x')} aria-label="Share on X" title="Share on X"><ArticleShareIcon kind="x" /></a>
+          <a href={`https://wa.me/?text=${encodedShareText}`} target="_blank" rel="noopener noreferrer" onClick={() => trackShare('whatsapp')} aria-label="Share on WhatsApp" title="Share on WhatsApp"><ArticleShareIcon kind="whatsapp" /></a>
+          <a href={`mailto:?subject=${encodedShareTitle}&body=${encodedShareText}`} onClick={() => trackShare('email')} aria-label="Share by email" title="Share by email"><ArticleShareIcon kind="email" /></a>
           <button type="button" onClick={copyArticleLink} aria-label="Copy article link" title="Copy article link"><ArticleShareIcon kind="copy" /></button>
         </div>{shareStatus && <span className="article-share-status" role="status" aria-live="polite">{shareStatus}</span>}</div>
       </aside>
       {post.contentBlocks?.length ? <ContentBlockList blocks={post.contentBlocks} className="article-body article-block-content" /> : <article className="article-body" dangerouslySetInnerHTML={{ __html: articleHtml }} />}
     </section>}
+    <section className="article-engage" aria-label="Was this useful?"><div><strong>Found this useful?</strong><span>A like tells me what to write more of.</span></div><LikeButton post={post} variant="large" /><PostStats post={post} interactive={false} /></section>
     <ArticleComments slug={slug} />
     {post.tags?.length > 0 && <div className="article-tags"><span>Filed under</span>{post.tags.map((tag) => <span className="article-tag" key={tag}>{tag}</span>)}</div>}
     {relatedPosts.length > 0 && <aside className="related-articles"><div className="related-articles-heading"><p className="eyebrow">Keep reading</p><h2>More notes<span>.</span></h2></div>{relatedPosts.map((item) => <a href={`/blog/${encodeURIComponent(item.slug)}`} key={item.id}><span>{item.categories?.[0] || 'FIELD NOTES'}</span><strong>{item.title}</strong><i aria-hidden="true"><ArrowGlyph /></i></a>)}</aside>}

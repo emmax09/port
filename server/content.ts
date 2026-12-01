@@ -49,6 +49,7 @@ export function mapPost(row, includeBody = false) {
     seoTitle: row.seo_title, seoDescription: row.seo_description, canonicalUrl: row.canonical_url,
     socialImage: row.social_image, status: row.status, publishedAt: row.published_at,
     createdAt: row.created_at, updatedAt: row.updated_at,
+    views: Number(row.view_count) || 0, likes: Number(row.like_count) || 0, shares: Number(row.share_count) || 0,
   };
   if (includeBody) {
     result.bodyMarkdown = row.body_markdown;

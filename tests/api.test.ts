@@ -941,3 +941,61 @@ test('auto-blog scripts are HTTP clients only: they never start the app or open 
   const preflight = readFileSync('scripts/preflight.ts', 'utf8');
   for (const forbidden of [/server\/db/, /initializeDatabase/, /mkdirSync/, /writeFileSync/, /rmSync|unlinkSync/]) assert.ok(!forbidden.test(preflight), `scripts/preflight.ts must not contain ${forbidden}`);
 });
+
+test('article engagement: views are counted once per reader, likes can be taken back, shares are counted, and bad input is refused', async () => {
+  const { flushViews } = await import('../server/engagement.ts');
+  const { one: readOne } = await import('../server/db.ts');
+  const id = randomUUID(); const slug = `engagement-${id.slice(0, 8)}`;
+  const stamp = new Date().toISOString();
+  run("INSERT INTO blog_posts (id, title, slug, excerpt, body_markdown, status, published_at, created_at, updated_at) VALUES (?, ?, ?, 'x', 'y', 'published', ?, ?, ?)", [id, 'Engagement test article', slug, stamp, stamp, stamp]);
+  const draftId = randomUUID();
+  run("INSERT INTO blog_posts (id, title, slug, excerpt, body_markdown, status, created_at, updated_at) VALUES (?, 'Hidden draft', ?, 'x', 'y', 'draft', ?, ?)", [draftId, `draft-${draftId.slice(0, 8)}`, stamp, stamp]);
+  const ada = 'reader-ada-0123456789abcdef'; const ben = 'reader-ben-0123456789abcdef';
+  const send = (path, body) => request(app).post(`/api/public/posts/${slug}/${path}`).set('Origin', origin).send(body);
+
+  // A new article starts at zero, and the numbers travel with the article.
+  const fresh = (await request(app).get(`/api/public/posts/${slug}`).expect(200)).body;
+  assert.deepEqual([fresh.views, fresh.likes, fresh.shares], [0, 0, 0]);
+
+  // Views: once per reader per day, however often they reload.
+  assert.equal((await send('view', { visitor: ada }).expect(200)).body.views, 1);
+  assert.equal((await send('view', { visitor: ada }).expect(200)).body.views, 1);
+  assert.equal((await send('view', { visitor: ben }).expect(200)).body.views, 2);
+  // Shown straight away on the list and the article, before they are written to the database.
+  assert.equal((await request(app).get('/api/public/posts').expect(200)).body.find((post) => post.id === id).views, 2);
+  assert.equal((readOne('SELECT view_count FROM blog_posts WHERE id = ?', [id]) as any).view_count, 0);
+  assert.equal(flushViews(), 2);
+  assert.equal((readOne('SELECT view_count FROM blog_posts WHERE id = ?', [id]) as any).view_count, 2);
+  assert.equal((await request(app).get(`/api/public/posts/${slug}`).expect(200)).body.views, 2);
+
+  // Likes: one per reader, and a reader can take theirs back.
+  assert.deepEqual((await send('like', { visitor: ada, liked: true }).expect(200)).body, { liked: true, likes: 1 });
+  assert.deepEqual((await send('like', { visitor: ada, liked: true }).expect(200)).body, { liked: true, likes: 1 });
+  assert.deepEqual((await send('like', { visitor: ben, liked: true }).expect(200)).body, { liked: true, likes: 2 });
+  assert.deepEqual((await request(app).get(`/api/public/posts/${slug}/engagement?visitor=${ada}`).expect(200)).body, { views: 2, likes: 2, shares: 0, liked: true });
+  assert.deepEqual((await request(app).get(`/api/public/posts-liked?visitor=${ada}`).expect(200)).body.liked, [id]);
+  assert.deepEqual((await send('like', { visitor: ada, liked: false }).expect(200)).body, { liked: false, likes: 1 });
+  assert.equal((await request(app).get(`/api/public/posts/${slug}/engagement?visitor=${ada}`).expect(200)).body.liked, false);
+  // The reader's id is never stored as it was sent.
+  assert.ok(!JSON.stringify(readOne('SELECT * FROM blog_post_likes WHERE post_id = ?', [id])).includes(ben));
+
+  // Shares: counted per reader, per way of sharing, once a day.
+  assert.equal((await send('share', { visitor: ada, channel: 'whatsapp' }).expect(200)).body.shares, 1);
+  assert.equal((await send('share', { visitor: ada, channel: 'whatsapp' }).expect(200)).body.shares, 1);
+  assert.equal((await send('share', { visitor: ada, channel: 'copy' }).expect(200)).body.shares, 2);
+  await send('share', { visitor: ada, channel: 'carrier-pigeon' }).expect(400);
+
+  // Refused: no reader id, a malformed one, another site, drafts and missing articles.
+  await send('like', { liked: true }).expect(400);
+  await send('view', { visitor: '<script>alert(1)</script>' }).expect(400);
+  await request(app).post(`/api/public/posts/${slug}/like`).set('Origin', 'https://evil.example').send({ visitor: ada, liked: true }).expect(403);
+  await request(app).post(`/api/public/posts/draft-${draftId.slice(0, 8)}/like`).set('Origin', origin).send({ visitor: ada, liked: true }).expect(404);
+  await request(app).post('/api/public/posts/no-such-article/view').set('Origin', origin).send({ visitor: ada }).expect(404);
+
+  // Editing the article in the admin keeps its numbers.
+  const { saveResource } = await import('../server/resources.ts');
+  saveResource('posts', id, { title: 'Engagement test article, edited', slug, excerpt: 'x', bodyMarkdown: 'y', status: 'published' }, null);
+  const edited = (await request(app).get(`/api/public/posts/${slug}`).expect(200)).body;
+  assert.deepEqual([edited.title, edited.views, edited.likes, edited.shares], ['Engagement test article, edited', 2, 1, 2]);
+  run('DELETE FROM blog_posts WHERE id IN (?, ?)', [id, draftId]);
+});

@@ -1,3 +1,4 @@
+import { engagementFor, likedPosts, recordShare, recordView, setLike, withLiveViews } from './engagement.ts';
 import { autoblogOverview, createAutoblogToken, revokeAutoblogToken, saveAutoblogSettings } from './autoblog.ts';
 import { DAY_LABELS, bookingCalendarFile, completeGoogleConnect, createBooking, deleteBooking, disconnectGoogle, formatWhen, getBookingSettings, googleConnectUrl, googleStatus, listBookings, openSlots, publicBookingInfo, saveBookingSettings, updateBooking } from './bookings.ts';
 import { LEAD_SOURCES, LEAD_STAGES, buildLeads, filterLeads, leadSummary, leadsCsv, saveLeadMeta } from './leads.ts';
@@ -1049,6 +1050,7 @@ function announceBookingChange(booking, settings, kind: 'confirmed' | 'cancelled
 
 export function createApiRouter() {
   const router = Router();
+  const engagementError = (error, next) => next(error?.status ? new HttpError(error.status, error.message) : error);
 
   router.use(helmet({
     contentSecurityPolicy: { directives: {
@@ -1077,11 +1079,28 @@ export function createApiRouter() {
     return res.json(project);
   });
   router.get('/public/services', (_req, res) => res.json(all('SELECT * FROM services WHERE visible = 1 ORDER BY sort_order, title').map(mapService)));
-  router.get('/public/posts', (_req, res) => res.json(all("SELECT * FROM blog_posts WHERE status = 'published' AND (published_at IS NULL OR julianday(published_at) <= julianday('now')) ORDER BY published_at DESC").map((post) => mapPost(post))));
+  router.get('/public/posts', (_req, res) => res.json(all("SELECT * FROM blog_posts WHERE status = 'published' AND (published_at IS NULL OR julianday(published_at) <= julianday('now')) ORDER BY published_at DESC").map((post) => withLiveViews(mapPost(post) as any))));
+  // Which articles this reader likes, so hearts on a list are filled correctly.
+  router.get('/public/posts-liked', (req, res, next) => {
+    try { return res.json({ liked: likedPosts(req.query.visitor) }); } catch (error) { return engagementError(error, next); }
+  });
   router.get('/public/posts/:slug', (req, res) => {
     const post = getPublicPost(req.params.slug);
     if (!post) return res.status(404).json({ error: 'Article not found.' });
-    return res.json(post);
+    return res.json(withLiveViews(post as any));
+  });
+  /* ---- Reader engagement on articles: views, likes and shares ---- */
+  router.get('/public/posts/:slug/engagement', (req, res, next) => {
+    try { res.setHeader('Cache-Control', 'no-store'); return res.json(engagementFor(req.params.slug, req.query.visitor)); } catch (error) { return engagementError(error, next); }
+  });
+  router.post('/public/posts/:slug/view', requireSameOrigin, limiter('post-view', 240, 60 * 60 * 1000), (req, res, next) => {
+    try { return res.json(recordView(req.params.slug, req.body?.visitor)); } catch (error) { return engagementError(error, next); }
+  });
+  router.post('/public/posts/:slug/like', requireSameOrigin, limiter('post-like', 120, 60 * 60 * 1000), (req, res, next) => {
+    try { return res.json(setLike(req.params.slug, req.body?.visitor, req.body?.liked)); } catch (error) { return engagementError(error, next); }
+  });
+  router.post('/public/posts/:slug/share', requireSameOrigin, limiter('post-share', 60, 60 * 60 * 1000), (req, res, next) => {
+    try { return res.json(recordShare(req.params.slug, req.body?.visitor, req.body?.channel)); } catch (error) { return engagementError(error, next); }
   });
   router.get('/public/posts/:slug/comments', (req, res) => {
     const post = one("SELECT id FROM blog_posts WHERE slug = ? AND status = 'published' AND (published_at IS NULL OR julianday(published_at) <= julianday('now'))", [req.params.slug]);

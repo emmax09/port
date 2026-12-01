@@ -1,6 +1,7 @@
 import 'dotenv/config';
 import { closeDatabase, initializeDatabase } from './db.ts';
 import { createApp } from './app.ts';
+import { flushViews } from './engagement.ts';
 const production = process.env.NODE_ENV === 'production';
 
 await initializeDatabase();
@@ -14,6 +15,7 @@ const server = app.listen(port, () => console.log(`codecSTUDIO API listening on 
 for (const signal of ['SIGINT', 'SIGTERM']) {
   process.on(signal, () => {
     server.close(() => {
+      flushViews(); // Views counted but not yet written are saved before the database closes.
       closeDatabase();
       process.exit(0);
     });
