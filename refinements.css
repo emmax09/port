@@ -738,7 +738,7 @@ body .admin-app .builder-viewport-switch button.active { border-color: #e9dfda; 
   #root .portfolio-app .hero .hero-cta-row > .hero-cta-cv { flex: 1 0 100%; }
 }
 
-/* Hero heading on tablets and desktops: "Hey 👋" on its own line, name below. */
+/* Hero heading on tablets and desktops: "Hey," on its own line, name below. */
 @media (min-width: 761px) {
   #root .portfolio-app .hero h1 > .hero-hello,
   #root .portfolio-app .hero h1 > .hero-name { display: block; }
@@ -783,14 +783,14 @@ body .admin-app .builder-viewport-switch button.active { border-color: #e9dfda; 
 @media (max-width: 760px) {
   #root .portfolio-app .hero .hero-cta-secondary { padding: 0 16px; }
 }
-/* A little breathing room between "Hey 👋" and the name. */
+/* A little breathing room between "Hey," and the name. */
 @media (min-width: 761px) {
   #root .portfolio-app .hero h1 > .hero-hello { margin-bottom: .16em; }
 }
 @media (max-width: 760px) {
   #root .portfolio-app .hero h1 > .hero-hello { margin-bottom: 16px; }
 }
-/* Phones: "Hey 👋" matches the name (same size, weight and colour) like desktop,
+/* Phones: "Hey," matches the name (same size, weight and colour) like desktop,
    instead of a small grey label that looked detached. */
 @media (max-width: 760px) {
   #root .portfolio-app .hero h1 > .hero-hello {
@@ -1432,3 +1432,13 @@ html.motion-ready #root .portfolio-app :is(.project-card, .post-card, .journal-p
 /* Featured article: a firmer shade behind the headline so it reads cleanly over any cover artwork. */
 #root .portfolio-app .blog-featured-card::after { background: linear-gradient(90deg, rgba(18, 15, 18, .94) 0%, rgba(18, 15, 18, .82) 38%, rgba(18, 15, 18, .28) 66%, rgba(18, 15, 18, 0) 86%), linear-gradient(0deg, rgba(18, 15, 18, .5), rgba(18, 15, 18, 0) 55%); }
 @media (max-width: 760px) { #root .portfolio-app .blog-featured-card::after { background: linear-gradient(0deg, rgba(18, 15, 18, .94), rgba(18, 15, 18, .7) 55%, rgba(18, 15, 18, .2) 90%); } }
+
+/* The few words shown over an article's cover: real text, so it is sharp on small cards and large ones. */
+#root .portfolio-app .cover-inscription { position: absolute; z-index: 2; top: 14px; right: 14px; display: inline-flex; align-items: center; gap: 8px; max-width: calc(100% - 28px); padding: 7px 12px 7px 10px; border: 1px solid rgba(255, 255, 255, .16); border-radius: 999px; background: rgba(18, 15, 18, .74); color: #f5f3f2; font: 600 11px/1 var(--sans, sans-serif); letter-spacing: .14em; text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; backdrop-filter: blur(4px); }
+#root .portfolio-app .cover-inscription::before { content: ""; flex: none; width: 9px; height: 6px; border-radius: 1.5px; background: var(--accent); }
+#root .portfolio-app .cover-inscription.is-large { top: 22px; right: 22px; padding: 10px 16px 10px 13px; font-size: 13px; letter-spacing: .18em; }
+@media (max-width: 560px) { #root .portfolio-app .cover-inscription.is-large { top: 14px; right: 14px; padding: 7px 12px 7px 10px; font-size: 11px; letter-spacing: .14em; } }
+
+/* Arrows and marks are drawn as plain text symbols, never swapped for a phone's colour emoji. */
+html { font-variant-emoji: text; }
+#root .portfolio-app .arrow-glyph { display: inline-block; flex: none; width: 1em; height: 1em; vertical-align: -.12em; fill: none; stroke: currentColor; }

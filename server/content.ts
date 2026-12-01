@@ -44,7 +44,7 @@ export function mapProject(row) {
 export function mapPost(row, includeBody = false) {
   const result: Record<string, any> = {
     id: row.id, title: row.title, slug: row.slug, excerpt: row.excerpt,
-    coverImage: row.cover_image, coverAlt: row.cover_alt, author: row.author,
+    coverImage: row.cover_image, coverAlt: row.cover_alt, coverLabel: row.cover_label || '', author: row.author,
     categories: parseJson(row.categories_json, []), tags: parseJson(row.tags_json, []),
     seoTitle: row.seo_title, seoDescription: row.seo_description, canonicalUrl: row.canonical_url,
     socialImage: row.social_image, status: row.status, publishedAt: row.published_at,

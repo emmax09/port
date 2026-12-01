@@ -122,30 +122,15 @@ export function createCovers(input: CoverInput) {
   catch (error) { console.error('Cover images could not be generated:', error); return { cover: '', social: '' }; }
 }
 
-/** A small inscription for the top-right corner of a cover: a red tick and a few words in the site's type. */
-function inscriptionSvg(label: string) {
-  const text = label.toUpperCase().replace(/[|<>]/g, '').slice(0, 36).trim();
-  if (!text) return '';
-  const size = 28; const spacing = 3.6;
-  const width = Math.round(widthOf(text) * size * 1.12 + text.length * spacing);
-  const right = 1600 - 64; const y = 172; const box = width + 74;
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="900" viewBox="0 0 1600 900">
-  <rect x="${right - box}" y="${y - 35}" width="${box}" height="54" rx="27" fill="${BG}" fill-opacity=".72" stroke="#ffffff" stroke-opacity=".14"/>
-  <rect x="${right - box + 22}" y="${y - 15}" width="18" height="12" rx="2" fill="${RED}"/>
-  <text x="${right - 24}" y="${y}" text-anchor="end" font-family="Barlow" font-weight="600" font-size="${size}" letter-spacing="${spacing}" fill="${INK}">${esc(text)}</text>
-</svg>`;
-}
 const toPng = (svg: string, width: number) => Buffer.from(new Resvg(svg, { fitTo: { mode: 'width', value: width }, font: { fontFiles: FONTS, loadSystemFonts: false, defaultFontFamily: 'Barlow' } }).render().asPng());
 
 /**
  * Turns artwork made for an article into its two finished images: the cover for the site (the
- * artwork with a small inscription) and the sharing banner (the artwork behind the title, set in
- * the site's own type so the words are always crisp and spelled right).
+ * artwork alone; the page draws the inscription over it as real text) and the sharing banner (the
+ * artwork behind the title, set in the site's own type so the words are always crisp).
  */
 export async function composeCovers(bytes: Buffer, input: CoverInput) {
-  const mark = inscriptionSvg(input.label || '');
-  const cover = await sharp(bytes).rotate().resize(1600, 900, { fit: 'cover', position: 'centre' })
-    .composite(mark ? [{ input: toPng(mark, 1600) }] : []).webp({ quality: 86 }).toBuffer();
+  const cover = await sharp(bytes).rotate().resize(1600, 900, { fit: 'cover', position: 'centre' }).webp({ quality: 86 }).toBuffer();
   const social = await sharp(bytes).rotate().resize(W, H, { fit: 'cover', position: 'centre' })
     .composite([{ input: toPng(coverSvg({ ...input, art: false, overlay: true }), W) }]).jpeg({ quality: 86, mozjpeg: true }).toBuffer();
   return { cover, social };

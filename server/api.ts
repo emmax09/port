@@ -527,7 +527,7 @@ function makeAdminRouter() {
       const to = settings.recipients;
       if (!mailStatus().configured) throw new HttpError(400, 'Email isn’t connected yet. Add your SMTP details to the server’s .env file, then restart the site.');
       if (!to.length) throw new HttpError(400, 'Add at least one notification email address and save first.');
-      const { html, text } = renderEmail({ title: 'Your email alerts are working 🎉', intro: 'This is a test from your admin. New enquiries, chats, comments and security alerts will arrive at this address.', rows: [['Sent to', to.join(', ')], ['Sent at', new Date().toUTCString()]], section: 'notifications', button: 'Open notifications' });
+      const { html, text } = renderEmail({ title: 'Your email alerts are working', intro: 'This is a test from your admin. New enquiries, chats, comments and security alerts will arrive at this address.', rows: [['Sent to', to.join(', ')], ['Sent at', new Date().toUTCString()]], section: 'notifications', button: 'Open notifications' });
       await sendEmail({ to, subject: 'Test: your admin email alerts are working', html, text });
       return res.json({ ok: true, sentTo: to });
     } catch (error) {

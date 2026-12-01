@@ -891,7 +891,7 @@ test('auto-blog: the MCP connection needs a key, checks every article, publishes
   // A generated banner can be attached to one of its own articles: it is cropped, saved for the site and for sharing.
   const sharpLib = (await import('sharp')).default;
   const picture = await sharpLib({ create: { width: 1672, height: 941, channels: 3, background: { r: 200, g: 60, b: 50 } } }).png().toBuffer();
-  const sendCover = (id, token, bytes) => request(app).post(`/mcp/cover/${id}?alt=${encodeURIComponent('A laptop on a desk')}`).set('Authorization', `Bearer ${token}`).set('Content-Type', 'image/png').send(bytes);
+  const sendCover = (id, token, bytes) => request(app).post(`/mcp/cover/${id}?label=${encodeURIComponent('Page caching')}&alt=${encodeURIComponent('A laptop on a desk')}`).set('Authorization', `Bearer ${token}`).set('Content-Type', 'image/png').send(bytes);
   await sendCover(first.data.id, 'csmcp_wrong', picture).expect(401);
   await sendCover(mine.body.id, key, picture).expect(403);
   await sendCover(first.data.id, key, Buffer.alloc(5000, 1)).expect(400);
@@ -900,6 +900,7 @@ test('auto-blog: the MCP connection needs a key, checks every article, publishes
   assert.match(attached.body.cover_image, /\.webp$/); assert.match(attached.body.social_image, /\.jpg$/);
   const withBanner = (await request(app).get('/api/public/posts').expect(200)).body.find((post) => post.id === first.data.id);
   assert.equal(withBanner.coverImage, attached.body.cover_image); assert.equal(withBanner.coverAlt, 'A laptop on a desk');
+  assert.equal(withBanner.coverLabel, 'Page caching', 'the inscription is kept as text for the page to draw');
   const shareFile = await request(app).get(attached.body.social_image).buffer(true).parse((res, done) => { const parts = []; res.on('data', (part) => parts.push(part)); res.on('end', () => done(null, Buffer.concat(parts))); }).expect(200);
   const shareSize = await sharpLib(shareFile.body).metadata();
   assert.deepEqual([shareSize.width, shareSize.height, shareSize.format], [1200, 630, 'jpeg']);
