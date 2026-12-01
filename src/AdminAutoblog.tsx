@@ -14,6 +14,10 @@ function Icon({ name, size = 17 }: { name: string; size?: number }) {
     check: <path d="m5 12.500 4.500 4.500L19 7.500" />,
     key: <><circle cx="8" cy="15" r="4" /><path d="m11 12 8.500-8.500M16 7l2.500 2.500M13.500 9.500 15 11" /></>,
     pen: <path d="M4 20h4L19 9l-4-4L4 16v4ZM13.500 6.500l4 4" />,
+    info: <><circle cx="12" cy="12" r="8.500" /><path d="M12 11v5M12 8v.300" /></>,
+    search: <><circle cx="10.800" cy="10.800" r="6.300" /><path d="m15.500 15.500 4.500 4.500" /></>,
+    external: <path d="M14 5h5v5M19 5l-8 8M11 6H7a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h9a2 2 0 0 0 2-2v-4" />,
+    chevronDown: <path d="m7 10 5 5 5-5" />, chevronUp: <path d="m7 14 5-5 5 5" />, chevronLeft: <path d="m14 7-5 5 5 5" />, chevronRight: <path d="m10 7 5 5-5 5" />,
   };
   return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{paths[name]}</svg>;
 }
@@ -122,18 +126,102 @@ function SettingsTab({ data, csrfToken, apply }) {
   </form>;
 }
 
-function LogRow({ item, expanded, onToggle }) {
-  const [label, tone] = ACTIONS[item.action] || [item.action, 'is-plain'];
-  const hasDetail = Boolean(item.detail);
-  return <article className={`seo-row ab-row${expanded ? ' is-open' : ''}`}>
-    <button type="button" className="seo-row-head" onClick={hasDetail ? onToggle : undefined} aria-expanded={hasDetail ? expanded : undefined} disabled={!hasDetail}>
-      <span className={`ab-badge ${tone}`}>{label}</span>
-      <span className="seo-row-main"><strong>{item.title || 'Untitled'}</strong><small>{[KIND_LABEL[item.kind], item.words ? `${item.words.toLocaleString()} words` : '', item.score ? `SEO ${item.score}` : ''].filter(Boolean).join(' · ')}</small></span>
-      <span className="seo-muted ab-when">{prettyDate(item.createdAt, { dateStyle: 'medium', timeStyle: 'short' })}</span>
-    </button>
-    {expanded && hasDetail && <div className="seo-row-body"><p className="seo-label">{item.action === 'rejected' ? 'Why it was turned away' : 'Note'}</p><ul className="ab-detail">{item.detail.split('\n').filter(Boolean).map((line, index) => <li key={index}>{line}</li>)}</ul></div>}
-    {item.slug && item.status === 'published' && item.action !== 'image' && <a className="ab-view" href={`/blog/${item.slug}`} target="_blank" rel="noreferrer">View article ↗︎</a>}
-  </article>;
+/* ------------------------------------------------------------------ activity */
+
+const STATUS: Record<string, [string, string]> = { published: ['Published', 'is-good'], draft: ['Draft', 'is-wait'], rejected: ['Turned away', 'is-bad'], archived: ['In the bin', 'is-plain'], deleted: ['Deleted', 'is-plain'] };
+const STEP_LABEL = { published: 'Published', drafted: 'Saved as a draft', rejected: 'Turned away', updated: 'Corrected', image: 'Banner attached' };
+const PER_PAGE = 10;
+
+/**
+ * The log is a list of events (drafted, published, corrected, banner attached…). People think in
+ * articles, so events are folded into one row per article showing where it stands now, with its
+ * history a click away. An article that was turned away never became an article, so each of those
+ * stays a row of its own.
+ */
+function foldIntoArticles(log: any[]) {
+  const rows: any[] = []; const byPost = new Map<string, any>();
+  for (const event of [...log].reverse()) {           // oldest first, so the latest event wins
+    if (event.action === 'image' && !event.postId) continue;        // a loose upload, not an article
+    if (!event.postId) { rows.push({ key: event.id, title: event.title || 'Untitled', kind: event.kind, words: event.words, score: event.score, status: 'rejected', slug: '', firstAt: event.createdAt, lastAt: event.createdAt, hasBanner: false, reasons: (event.detail || '').split('\n').filter(Boolean), steps: [event] }); continue; }
+    let row = byPost.get(event.postId);
+    if (!row) { row = { key: event.postId, title: '', kind: '', words: 0, score: 0, status: 'deleted', slug: '', firstAt: event.createdAt, lastAt: event.createdAt, hasBanner: false, reasons: [], steps: [] }; byPost.set(event.postId, row); rows.push(row); }
+    if (event.action !== 'image') { row.title = event.title || row.title; row.kind = event.kind || row.kind; row.words = event.words || row.words; row.score = event.score || row.score; }
+    if (event.action === 'image') row.hasBanner = true;
+    row.status = event.status || 'deleted'; row.slug = event.slug || ''; row.lastAt = event.createdAt; row.steps.push(event);
+  }
+  return rows.sort((a, b) => (a.lastAt < b.lastAt ? 1 : -1));
+}
+
+function Pager({ page, pages, total, onChange }: { page: number; pages: number; total: number; onChange: (page: number) => void }) {
+  const from = (page - 1) * PER_PAGE + 1; const to = Math.min(total, page * PER_PAGE);
+  // 1 … 4 5 6 … 12: the first, the last, and the ones around the current page.
+  const shown = [...new Set([1, pages, page - 1, page, page + 1].filter((item) => item >= 1 && item <= pages))].sort((a, b) => a - b);
+  return <nav className="ab-pager" aria-label="Pages">
+    <p>Showing <strong>{from}–{to}</strong> of <strong>{total}</strong></p>
+    {pages > 1 && <div className="ab-pager-buttons">
+      <button type="button" onClick={() => onChange(page - 1)} disabled={page <= 1} aria-label="Previous page"><Icon name="chevronLeft" size={15} /></button>
+      {shown.map((item, index) => <span key={item}>{index > 0 && item - shown[index - 1] > 1 && <i aria-hidden="true">…</i>}<button type="button" className={item === page ? 'active' : ''} aria-current={item === page ? 'page' : undefined} aria-label={`Page ${item}`} onClick={() => onChange(item)}>{item}</button></span>)}
+      <button type="button" onClick={() => onChange(page + 1)} disabled={page >= pages} aria-label="Next page"><Icon name="chevronRight" size={15} /></button>
+    </div>}
+  </nav>;
+}
+
+function ActivityTable({ log }: { log: any[] }) {
+  const all = useMemo(() => foldIntoArticles(log), [log]);
+  const [status, setStatus] = useState('all');
+  const [kind, setKind] = useState('');
+  const [period, setPeriod] = useState('');
+  const [search, setSearch] = useState('');
+  const [page, setPage] = useState(1);
+  const [open, setOpen] = useState('');
+  const counts = useMemo(() => { const tally: Record<string, number> = { all: all.length }; for (const row of all) tally[row.status] = (tally[row.status] || 0) + 1; return tally; }, [all]);
+  const kinds = useMemo(() => [...new Set(all.map((row) => row.kind).filter(Boolean))], [all]);
+  const rows = useMemo(() => {
+    const words = search.trim().toLowerCase();
+    const since = period ? Date.now() - Number(period) * 86400000 : 0;
+    return all.filter((row) => (status === 'all' || row.status === status) && (!kind || row.kind === kind) && (!since || new Date(row.lastAt).getTime() >= since) && (!words || row.title.toLowerCase().includes(words)));
+  }, [all, status, kind, period, search]);
+  const pages = Math.max(1, Math.ceil(rows.length / PER_PAGE)); const current = Math.min(page, pages);
+  const visible = rows.slice((current - 1) * PER_PAGE, current * PER_PAGE);
+  // Any change to the filters starts again from the first page.
+  const filtering = status !== 'all' || Boolean(kind) || Boolean(period) || Boolean(search.trim());
+  const change = (setter: (value: any) => void) => (value: any) => { setter(value); setPage(1); setOpen(''); };
+  const clear = () => { setStatus('all'); setKind(''); setPeriod(''); setSearch(''); setPage(1); };
+
+  if (!all.length) return <p className="seo-empty sec-card"><Icon name="pen" />Nothing yet. Every article the AI writer publishes, drafts or has turned away will be listed here.</p>;
+  return <section className="sec-card ab-activity">
+    <div className="ab-toolbar">
+      <div className="ab-filters" role="group" aria-label="Show">{[['all', 'All'], ['published', 'Published'], ['draft', 'Drafts'], ['rejected', 'Turned away']].map(([key, label]) => <button key={key} type="button" className={status === key ? 'active' : ''} aria-pressed={status === key} onClick={() => change(setStatus)(key)}>{label}<em>{counts[key] || 0}</em></button>)}</div>
+      <div className="ab-toolbar-fields">
+        <label className="ab-search"><span className="sr-only">Search articles by title</span><Icon name="search" size={15} /><input type="search" value={search} onChange={(event) => change(setSearch)(event.target.value)} placeholder="Search by title" /></label>
+        <label><span className="sr-only">Type of article</span><select value={kind} onChange={(event) => change(setKind)(event.target.value)}><option value="">All types</option>{kinds.map((item) => <option key={item} value={item}>{KIND_LABEL[item] || item}</option>)}</select></label>
+        <label><span className="sr-only">Period</span><select value={period} onChange={(event) => change(setPeriod)(event.target.value)}><option value="">Any time</option><option value="1">Last 24 hours</option><option value="7">Last 7 days</option><option value="30">Last 30 days</option></select></label>
+      </div>
+    </div>
+    {visible.length ? <div className="ab-table-wrap"><table className="ab-table">
+      <thead><tr><th scope="col">Article</th><th scope="col">Type</th><th scope="col" className="is-number">Words</th><th scope="col" className="is-number">SEO</th><th scope="col">Status</th><th scope="col">Last change</th><th scope="col"><span className="sr-only">Actions</span></th></tr></thead>
+      <tbody>{visible.map((row) => { const [label, tone] = STATUS[row.status] || [row.status, 'is-plain']; const expanded = open === row.key; return [
+        <tr key={row.key} className={expanded ? 'is-open' : ''}>
+          <th scope="row"><span className="ab-title">{row.title || 'Untitled'}</span>{row.status !== 'rejected' && !row.hasBanner && row.status !== 'deleted' && <small>Plain artwork (no banner attached)</small>}</th>
+          <td>{KIND_LABEL[row.kind] || '–'}</td>
+          <td className="is-number">{row.words ? row.words.toLocaleString() : '–'}</td>
+          <td className="is-number">{row.score ? <span className={`ab-score${row.score >= 90 ? ' is-high' : row.score >= 75 ? '' : ' is-low'}`}>{row.score}</span> : '–'}</td>
+          <td><span className={`ab-badge ${tone}`}>{label}</span></td>
+          <td className="ab-when-cell">{prettyDate(row.lastAt, { dateStyle: 'medium', timeStyle: 'short' })}</td>
+          <td className="ab-actions">
+            {row.slug && row.status === 'published' && <a href={`/blog/${row.slug}`} target="_blank" rel="noreferrer" title="Open the article on the site"><Icon name="external" size={15} /><span className="sr-only">View {row.title}</span></a>}
+            <button type="button" onClick={() => setOpen(expanded ? '' : row.key)} aria-expanded={expanded} title={expanded ? 'Hide details' : row.status === 'rejected' ? 'Why it was turned away' : 'History'}><Icon name={expanded ? 'chevronUp' : 'chevronDown'} size={15} /><span className="sr-only">{expanded ? 'Hide' : 'Show'} details for {row.title}</span></button>
+          </td>
+        </tr>,
+        expanded && <tr key={`${row.key}-detail`} className="ab-detail-row"><td colSpan={7}>
+          {row.status === 'rejected' ? <><p className="seo-label">Why it was turned away</p><ul className="ab-detail">{row.reasons.length ? row.reasons.map((line, index) => <li key={index}>{line}</li>) : <li>No reason was recorded.</li>}</ul></>
+            : <><p className="seo-label">History</p><ol className="ab-steps-list">{row.steps.map((step) => <li key={step.id}><strong>{STEP_LABEL[step.action] || step.action}</strong><span>{prettyDate(step.createdAt, { dateStyle: 'medium', timeStyle: 'short' })}</span>{step.detail && step.action !== 'image' && <small>{step.detail}</small>}</li>)}</ol></>}
+        </td></tr>,
+      ]; })}</tbody>
+    </table></div> : <div className="ab-none"><p>No articles match these filters.</p><button type="button" className="admin-secondary" onClick={clear}>Clear filters</button></div>}
+    {rows.length > 0 && <Pager page={current} pages={pages} total={rows.length} onChange={(next) => { setPage(Math.min(pages, Math.max(1, next))); setOpen(''); }} />}
+    {filtering && rows.length > 0 && <button type="button" className="ab-clear" onClick={clear}>Clear filters</button>}
+  </section>;
 }
 
 export function AutoblogCenter({ csrfToken }: { csrfToken: string }) {
@@ -141,8 +229,6 @@ export function AutoblogCenter({ csrfToken }: { csrfToken: string }) {
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
   const [tab, setTab] = useState('activity');
-  const [filter, setFilter] = useState('all');
-  const [open, setOpen] = useState('');
   const reload = useCallback(async () => {
     try { setData(await adminRequest('/autoblog')); setError(''); }
     catch (reason) { setError(reason.message); }
@@ -152,9 +238,7 @@ export function AutoblogCenter({ csrfToken }: { csrfToken: string }) {
   // Saving returns the whole screen's data. A newly created key is shown once by the Connect tab and never kept here.
   const apply = useCallback((saved) => { const { newToken: _secret, ...rest } = saved; setData(rest); }, []);
 
-  const rows = useMemo(() => (data?.log || []).filter((item) => filter === 'all' ? item.action !== 'image' : item.action === filter), [data, filter]);
   const tabs: [string, string][] = [['activity', 'Activity'], ['settings', 'Settings'], ['connect', 'Connect']];
-  const filters: [string, string][] = [['all', 'Everything'], ['published', 'Published'], ['drafted', 'Drafts'], ['rejected', 'Turned away']];
   const today = data?.today;
 
   return <section className="admin-section seo-section leads-section bookings-section autoblog-section">
@@ -162,20 +246,24 @@ export function AutoblogCenter({ csrfToken }: { csrfToken: string }) {
     {error && <p className="admin-notice error" role="alert">{error}</p>}
     {!data ? <div className="sec-card"><AdminLoadingState label="Loading auto-blog" variant="rows" count={4} /></div> : <div className="seo-stack">
       {!data.settings.enabled ? <p className="seo-callout is-warn"><Icon name="alert" />Auto-blog is switched off, so the AI writer cannot save anything. Turn it on under Settings.</p>
-        : !data.token.exists ? <p className="seo-callout is-warn"><Icon name="alert" />No AI writer is connected yet. Create an access key under Connect to get started.</p>
-        : data.settings.mode === 'publish' ? <p className="seo-callout"><Icon name="pen" />Articles that pass every check are published straight away, up to {data.settings.maxPerDay} a day. Read a few each week: you are responsible for what appears under your name.</p> : null}
-      <div className="seo-tiles leads-tiles bookings-tiles">
-        <div className={`seo-tile${today.published >= today.minPerDay && today.minPerDay ? ' is-good' : ''}`}><strong>{today.published}<em> / {today.maxPerDay}</em></strong><span>Published today</span></div>
-        <div className={`seo-tile${today.stillNeeded ? ' is-warning' : ' is-good'}`}><strong>{today.stillNeeded}</strong><span>Still needed today (goal {today.minPerDay})</span></div>
-        <div className="seo-tile"><strong>{today.drafted}</strong><span>Saved as drafts today</span></div>
-        <div className={`seo-tile${today.rejected ? ' is-warning' : ''}`}><strong>{today.rejected}</strong><span>Turned away today</span></div>
+        : !data.token.exists ? <p className="seo-callout is-warn"><Icon name="alert" />No AI writer is connected yet. Create an access key under Connect to get started.</p> : null}
+      <div className="ab-summary">
+        <div className="sec-card ab-today">
+          <div className="ab-today-head"><p className="seo-label">Published today</p><span className={`ab-state${!data.settings.enabled ? ' is-off' : data.settings.mode === 'publish' ? ' is-on' : ' is-draft'}`}><i aria-hidden="true" />{!data.settings.enabled ? 'Switched off' : data.settings.mode === 'publish' ? 'Publishing automatically' : 'Saving drafts for review'}</span></div>
+          <p className="ab-today-count"><strong>{today.published}</strong><span>of {today.maxPerDay} at most</span></p>
+          <div className="ab-meter" role="img" aria-label={`${today.published} of ${today.maxPerDay} published today. The goal is ${today.minPerDay}.`}><i style={{ width: `${Math.min(100, (today.published / Math.max(1, today.maxPerDay)) * 100)}%` }} />{today.minPerDay > 0 && today.minPerDay < today.maxPerDay && <b style={{ left: `${(today.minPerDay / today.maxPerDay) * 100}%` }} title={`Goal: ${today.minPerDay}`} />}</div>
+          <p className="ab-today-note">{today.stillNeeded ? <>{today.stillNeeded} more to reach today’s goal of {today.minPerDay}.</> : today.minPerDay ? <>Today’s goal of {today.minPerDay} is met.</> : <>No daily goal is set.</>} {today.remaining ? `Room for ${today.remaining} more.` : 'The daily maximum is reached.'}</p>
+        </div>
+        <div className="ab-facts">
+          <div className="ab-fact"><span>Saved as drafts today</span><strong>{today.drafted}</strong></div>
+          <div className={`ab-fact${today.rejected ? ' is-warn' : ''}`}><span>Turned away today</span><strong>{today.rejected}</strong></div>
+          <div className="ab-fact is-wide"><span>Last contact from the writer</span><strong className="is-text">{data.state.lastSeenAt ? prettyDate(data.state.lastSeenAt, { dateStyle: 'medium', timeStyle: 'short' }) : 'Not connected yet'}</strong>{data.state.client && <small>{data.state.client}</small>}</div>
+        </div>
       </div>
-      <p className="seo-muted ab-seen">{data.state.lastSeenAt ? <>Last contact from the AI writer{data.state.client ? ` (${data.state.client})` : ''}: {prettyDate(data.state.lastSeenAt, { dateStyle: 'medium', timeStyle: 'short' })}.</> : 'The AI writer has not connected yet.'}</p>
+      {data.settings.enabled && data.token.exists && data.settings.mode === 'publish' && <p className="seo-muted ab-reminder"><Icon name="info" size={15} />Articles that pass every check go live at once. Read a few each week: you are responsible for what appears under your name.</p>}
       <div className="sec-tabs seo-tabs" role="tablist" aria-label="Auto-blog">{tabs.map(([key, label]) => <button key={key} type="button" role="tab" aria-selected={tab === key} className={tab === key ? 'active' : ''} onClick={() => setTab(key)}>{label}</button>)}</div>
       {tab === 'settings' ? <SettingsTab data={data} csrfToken={csrfToken} apply={apply} /> : tab === 'connect' ? <ConnectTab data={data} csrfToken={csrfToken} apply={apply} /> : <>
-        <div className="ab-filters" role="group" aria-label="Show">{filters.map(([key, label]) => <button key={key} type="button" className={filter === key ? 'active' : ''} aria-pressed={filter === key} onClick={() => setFilter(key)}>{label}</button>)}</div>
-        <div className="seo-rows">{rows.length ? rows.map((item) => <LogRow key={item.id} item={item} expanded={open === item.id} onToggle={() => setOpen(open === item.id ? '' : item.id)} />)
-          : <p className="seo-empty sec-card"><Icon name="pen" />{filter === 'all' ? 'Nothing yet. Everything the AI writer publishes, drafts or has turned away will be listed here.' : 'Nothing in this list yet.'}</p>}</div>
+        <ActivityTable log={data.log} />
       </>}
     </div>}
   </section>;

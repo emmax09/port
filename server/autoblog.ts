@@ -561,6 +561,6 @@ export async function handleCoverUpload(req: any, res: any) {
 /** Everything the admin screen shows. */
 export function autoblogOverview() {
   const settings = getAutoblogSettings();
-  return { settings, token: autoblogTokenInfo(), today: autoblogToday(settings), state: autoblogState(), log: autoblogLog(120), kinds: ARTICLE_KINDS,
+  return { settings, token: autoblogTokenInfo(), today: autoblogToday(settings), state: autoblogState(), log: autoblogLog(500), kinds: ARTICLE_KINDS,
     endpoint: `${String(process.env.APP_ORIGIN || 'http://localhost:5100').replace(/\/+$/, '')}/mcp`, tools: TOOLS.map((tool) => ({ name: tool.name, description: tool.description })) };
 }

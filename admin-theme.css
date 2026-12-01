@@ -2284,3 +2284,105 @@ html body .admin-app .analytics-section .an-article small { display: block; marg
 @media (max-width: 1100px) { html body .admin-app .analytics-section .an-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 860px) { html body .admin-app .analytics-section .an-grid { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 520px) { html body .admin-app .analytics-section .an-tiles { grid-template-columns: minmax(0, 1fr); } html body .admin-app .analytics-section .an-tile strong { font-size: 26px; } }
+
+/* ---------------------------------------------------------------- Auto-blog: summary and activity table */
+html body .admin-app .autoblog-section .ab-summary { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 16px; align-items: stretch; }
+html body .admin-app .autoblog-section .ab-today { display: grid; gap: 12px; align-content: start; }
+html body .admin-app .autoblog-section .ab-today-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 14px; }
+html body .admin-app .autoblog-section .ab-today-head .seo-label { margin: 0; }
+html body .admin-app .autoblog-section .ab-state { display: inline-flex; align-items: center; gap: 8px; padding: 5px 11px 5px 9px; border-radius: 999px; background: var(--a-surface-2); color: var(--a-ink-2); font: 600 12.5px/1.2 var(--a-font); white-space: nowrap; }
+html body .admin-app .autoblog-section .ab-state i { width: 8px; height: 8px; border-radius: 50%; background: var(--a-muted); }
+html body .admin-app .autoblog-section .ab-state.is-on { background: var(--a-green-soft); color: var(--a-green); }
+html body .admin-app .autoblog-section .ab-state.is-on i { background: var(--a-green); box-shadow: 0 0 0 3px color-mix(in srgb, var(--a-green) 22%, transparent); }
+html body .admin-app .autoblog-section .ab-state.is-draft { background: var(--a-amber-soft); color: var(--a-amber); }
+html body .admin-app .autoblog-section .ab-state.is-draft i { background: var(--a-amber); }
+html body .admin-app .autoblog-section .ab-today-count { display: flex; align-items: baseline; gap: 10px; margin: 0; }
+html body .admin-app .autoblog-section .ab-today-count strong { color: var(--a-ink); font: 800 44px/1 var(--a-font); letter-spacing: -.04em; font-variant-numeric: tabular-nums; }
+html body .admin-app .autoblog-section .ab-today-count span { color: var(--a-muted); font-size: 14.5px; }
+html body .admin-app .autoblog-section .ab-meter { position: relative; height: 10px; border-radius: 999px; background: var(--a-surface-2); }
+html body .admin-app .autoblog-section .ab-meter i { display: block; height: 100%; min-width: 10px; border-radius: 999px; background: var(--a-red); transition: width .4s ease; }
+html body .admin-app .autoblog-section .ab-meter b { position: absolute; top: -4px; bottom: -4px; width: 2px; margin-left: -1px; border-radius: 2px; background: var(--a-ink); opacity: .55; }
+html body .admin-app .autoblog-section .ab-today-note { margin: 0; color: var(--a-ink-2); font-size: 14px; line-height: 1.5; }
+html body .admin-app .autoblog-section .ab-facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+html body .admin-app .autoblog-section .ab-fact { display: grid; align-content: space-between; gap: 10px; min-width: 0; padding: 18px; border: 1px solid var(--a-line); border-radius: 18px; background: var(--a-surface); }
+html body .admin-app .autoblog-section .ab-fact.is-wide { grid-column: 1 / -1; }
+html body .admin-app .autoblog-section .ab-fact span { color: var(--a-muted); font: 600 13px/1.3 var(--a-font); }
+html body .admin-app .autoblog-section .ab-fact strong { color: var(--a-ink); font: 800 28px/1 var(--a-font); letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+html body .admin-app .autoblog-section .ab-fact strong.is-text { font: 700 17px/1.3 var(--a-font); letter-spacing: -.01em; }
+html body .admin-app .autoblog-section .ab-fact.is-warn strong { color: var(--a-amber); }
+html body .admin-app .autoblog-section .ab-fact small { color: var(--a-muted); font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+html body .admin-app .autoblog-section .ab-reminder { display: flex; align-items: flex-start; gap: 8px; margin: -4px 0 0; line-height: 1.5; }
+html body .admin-app .autoblog-section .ab-reminder svg { flex: none; margin-top: 3px; }
+
+html body .admin-app .autoblog-section .ab-activity { padding: 0; overflow: hidden; }
+html body .admin-app .autoblog-section .ab-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 18px; padding: 18px 20px; border-bottom: 1px solid var(--a-line); }
+html body .admin-app .autoblog-section .ab-filters button { display: inline-flex; align-items: center; gap: 7px; }
+html body .admin-app .autoblog-section .ab-filters button em { min-width: 20px; padding: 2px 6px; border-radius: 999px; background: var(--a-surface-2); color: var(--a-muted); font: 700 11px/1.3 var(--a-font); font-style: normal; text-align: center; }
+html body .admin-app .autoblog-section .ab-filters button.active em { background: color-mix(in srgb, var(--a-surface) 22%, transparent); color: inherit; }
+html body .admin-app .autoblog-section .ab-toolbar-fields { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+html body .admin-app .autoblog-section .ab-toolbar-fields :is(select, input) { min-height: 36px; margin: 0; padding: 0 12px; border: 1px solid var(--a-line-strong); border-radius: 10px; background: var(--a-surface); color: var(--a-ink); font: 500 13.5px/1 var(--a-font); }
+html body .admin-app .autoblog-section .ab-toolbar-fields select { padding-right: 30px; }
+html body .admin-app .autoblog-section .ab-toolbar-fields :is(select, input):focus { outline: 0; border-color: var(--a-red); box-shadow: 0 0 0 3px var(--a-red-soft); }
+html body .admin-app .autoblog-section .ab-search { position: relative; display: flex; align-items: center; }
+html body .admin-app .autoblog-section .ab-search svg { position: absolute; left: 11px; color: var(--a-muted); pointer-events: none; }
+html body .admin-app .autoblog-section .ab-search input { width: 220px; padding-left: 33px; }
+html body .admin-app .autoblog-section .ab-table-wrap { overflow-x: auto; }
+html body .admin-app .autoblog-section .ab-table { width: 100%; border-collapse: collapse; font: 500 14px/1.4 var(--a-font); }
+html body .admin-app .autoblog-section .ab-table :is(th, td) { padding: 14px 16px; border-bottom: 1px solid var(--a-line); color: var(--a-ink-2); text-align: left; vertical-align: middle; white-space: nowrap; }
+html body .admin-app .autoblog-section .ab-table :is(th, td):first-child { padding-left: 20px; }
+html body .admin-app .autoblog-section .ab-table :is(th, td):last-child { padding-right: 20px; }
+html body .admin-app .autoblog-section .ab-table thead th { background: var(--a-surface-2); color: var(--a-muted); font: 700 11.5px/1.2 var(--a-font); letter-spacing: .06em; text-transform: uppercase; }
+html body .admin-app .autoblog-section .ab-table .is-number { text-align: right; font-variant-numeric: tabular-nums; }
+html body .admin-app .autoblog-section .ab-table tbody th { min-width: 260px; max-width: 520px; white-space: normal; font-weight: 600; }
+html body .admin-app .autoblog-section .ab-table tbody tr:not(.ab-detail-row):hover > * { background: color-mix(in srgb, var(--a-surface-2) 55%, transparent); }
+html body .admin-app .autoblog-section .ab-table tbody tr.is-open > * { border-bottom-color: transparent; background: color-mix(in srgb, var(--a-surface-2) 55%, transparent); }
+html body .admin-app .autoblog-section .ab-title { display: block; color: var(--a-ink); }
+html body .admin-app .autoblog-section .ab-table tbody th small { display: block; margin-top: 3px; color: var(--a-muted); font-size: 12.5px; font-weight: 500; }
+html body .admin-app .autoblog-section .ab-score { display: inline-block; min-width: 34px; padding: 3px 7px; border-radius: 8px; background: var(--a-surface-2); color: var(--a-ink); font-weight: 700; text-align: center; }
+html body .admin-app .autoblog-section .ab-score.is-high { background: var(--a-green-soft); color: var(--a-green); }
+html body .admin-app .autoblog-section .ab-score.is-low { background: var(--a-amber-soft); color: var(--a-amber); }
+html body .admin-app .autoblog-section .ab-when-cell { color: var(--a-muted); font-size: 13.5px; }
+html body .admin-app .autoblog-section .ab-actions { text-align: right; }
+html body .admin-app .autoblog-section .ab-actions :is(a, button) { display: inline-grid; place-items: center; width: 34px; height: 34px; margin-left: 4px; padding: 0; border: 1px solid var(--a-line); border-radius: 10px; background: transparent; color: var(--a-ink-2); cursor: pointer; vertical-align: middle; }
+html body .admin-app .autoblog-section .ab-actions :is(a, button):hover { border-color: var(--a-red); color: var(--a-red); }
+html body .admin-app .autoblog-section .ab-detail-row td { padding: 4px 20px 20px; white-space: normal; background: color-mix(in srgb, var(--a-surface-2) 55%, transparent); }
+html body .admin-app .autoblog-section .ab-detail-row .seo-label { margin: 0 0 10px; }
+html body .admin-app .autoblog-section .ab-steps-list { display: grid; gap: 0; margin: 0; padding: 0; list-style: none; }
+html body .admin-app .autoblog-section .ab-steps-list li { position: relative; display: grid; grid-template-columns: minmax(0, auto) minmax(0, 1fr); gap: 2px 14px; padding: 0 0 14px 22px; color: var(--a-ink-2); font-size: 13.5px; }
+html body .admin-app .autoblog-section .ab-steps-list li::before { content: ""; position: absolute; left: 4px; top: 6px; width: 8px; height: 8px; border-radius: 50%; background: var(--a-red); }
+html body .admin-app .autoblog-section .ab-steps-list li:not(:last-child)::after { content: ""; position: absolute; left: 7.5px; top: 16px; bottom: 0; width: 1px; background: var(--a-line-strong); }
+html body .admin-app .autoblog-section .ab-steps-list li:last-child { padding-bottom: 0; }
+html body .admin-app .autoblog-section .ab-steps-list strong { color: var(--a-ink); font-weight: 600; }
+html body .admin-app .autoblog-section .ab-steps-list span { color: var(--a-muted); }
+html body .admin-app .autoblog-section .ab-steps-list small { grid-column: 1 / -1; color: var(--a-muted); font-size: 13px; line-height: 1.5; }
+html body .admin-app .autoblog-section .ab-none { display: grid; justify-items: center; gap: 12px; padding: 44px 20px; color: var(--a-muted); font-size: 14.5px; }
+html body .admin-app .autoblog-section .ab-none p { margin: 0; }
+html body .admin-app .autoblog-section .ab-pager { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; padding: 14px 20px; }
+html body .admin-app .autoblog-section .ab-pager p { margin: 0; color: var(--a-muted); font-size: 13.5px; }
+html body .admin-app .autoblog-section .ab-pager p strong { color: var(--a-ink); font-weight: 700; }
+html body .admin-app .autoblog-section .ab-pager-buttons { display: flex; align-items: center; gap: 4px; }
+html body .admin-app .autoblog-section .ab-pager-buttons span { display: inline-flex; align-items: center; gap: 4px; }
+html body .admin-app .autoblog-section .ab-pager-buttons i { padding: 0 4px; color: var(--a-muted); font-style: normal; }
+html body .admin-app .autoblog-section .ab-pager-buttons button { display: inline-grid; place-items: center; min-width: 34px; height: 34px; padding: 0 8px; border: 1px solid var(--a-line); border-radius: 10px; background: transparent; color: var(--a-ink-2); font: 600 13.5px/1 var(--a-font); font-variant-numeric: tabular-nums; cursor: pointer; }
+html body .admin-app .autoblog-section .ab-pager-buttons button:hover:not(:disabled):not(.active) { border-color: var(--a-line-strong); color: var(--a-ink); }
+html body .admin-app .autoblog-section .ab-pager-buttons button.active { border-color: var(--a-ink); background: var(--a-ink); color: var(--a-surface); }
+html body .admin-app .autoblog-section .ab-pager-buttons button:disabled { opacity: .4; cursor: not-allowed; }
+html body .admin-app .autoblog-section .ab-clear { display: block; margin: -4px 20px 16px auto; padding: 0; border: 0; background: none; color: var(--a-red); font: 600 13px/1.2 var(--a-font); cursor: pointer; }
+html body .admin-app .autoblog-section .ab-clear:hover { text-decoration: underline; text-underline-offset: 3px; }
+@media (max-width: 980px) { html body .admin-app .autoblog-section .ab-summary { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 620px) {
+  html body .admin-app .autoblog-section .ab-toolbar { padding: 14px; }
+  html body .admin-app .autoblog-section .ab-toolbar-fields, html body .admin-app .autoblog-section .ab-search, html body .admin-app .autoblog-section .ab-search input { width: 100%; }
+  html body .admin-app .autoblog-section .ab-toolbar-fields label:not(.ab-search) { flex: 1 1 0; }
+  html body .admin-app .autoblog-section .ab-toolbar-fields select { width: 100%; }
+  html body .admin-app .autoblog-section .ab-pager { justify-content: center; }
+}
+/* Wide tables scroll inside their own card instead of widening the page. */
+html body .admin-app .autoblog-section .seo-stack { grid-template-columns: minmax(0, 1fr); }
+html body .admin-app .autoblog-section .seo-stack > *, html body .admin-app .autoblog-section .ab-summary > * { min-width: 0; }
+html body .admin-app .autoblog-section .ab-toolbar > * { min-width: 0; max-width: 100%; }
+html body .admin-app .autoblog-section .ab-toolbar-fields .ab-search input { padding-left: 34px; }
+html body .admin-app .autoblog-section .ab-table tbody td.ab-actions { text-align: right; }
+/* Screen-reader-only labels inside a scrolling table are positioned absolutely. Without this they
+   are measured against the page rather than the table's scroll box, and widen the whole page. */
+html body .admin-app :is(.ab-table-wrap, .an-table-wrap) { position: relative; }
