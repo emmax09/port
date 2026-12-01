@@ -10,7 +10,13 @@ export default defineConfig(({ mode }) => {
   const adminFingerprint = adminPathFingerprint(normalizeAdminPath(env.ADMIN_PATH));
 
   return {
-    plugins: [react()],
+    plugins: [react(), {
+      // The built page's script is marked render-blocking, so when a visitor moves to another page
+      // the browser keeps showing the page they came from until the new one is ready to draw,
+      // instead of an empty page in between. (Vite drops the attribute if it is written in index.html.)
+      name: 'render-blocking-entry',
+      transformIndexHtml: { order: 'post', handler: (html) => html.replace(/<script type="module" crossorigin src=/, '<script type="module" blocking="render" crossorigin src=') },
+    }],
     define: {
       __ADMIN_PATH_HASH__: JSON.stringify(adminFingerprint.hash),
       __ADMIN_PATH_SEGMENTS__: JSON.stringify(adminFingerprint.segments),

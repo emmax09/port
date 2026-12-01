@@ -1517,3 +1517,14 @@ html { font-variant-emoji: text; }
   #root .portfolio-app .article-engage .like-button { flex: 1 1 auto; }
 }
 @media (prefers-reduced-motion: reduce) { #root .portfolio-app .like-button.is-liked svg { animation: none; } #root .portfolio-app .like-button:active { transform: none; } }
+
+/* =====================================================================
+   Moving between pages: a short cross-fade, with the header held still
+   ===================================================================== */
+#root .portfolio-app .site-header { view-transition-name: site-header; }
+::view-transition-old(root) { animation: page-leave .16s ease both; }
+::view-transition-new(root) { animation: page-arrive .28s ease both; }
+::view-transition-group(site-header) { animation-duration: .2s; }
+@keyframes page-leave { to { opacity: 0; } }
+@keyframes page-arrive { from { opacity: 0; transform: translateY(6px); } }
+@media (prefers-reduced-motion: reduce) { ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; } }

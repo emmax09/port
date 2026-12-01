@@ -28,6 +28,14 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=DM+Sans:wght@400;500;600;700&family=Instrument+Serif:ital@0;1&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
+    <style>
+      /* Drawn before anything else loads, so a new page never starts as a white flash. */
+      html { background: #120f12; }
+      html[data-boot-theme="light"] { background: #f7f5f2; }
+      /* Moving to another page of the site cross-fades instead of cutting. */
+      @view-transition { navigation: auto; }
+    </style>
+    <script src="/theme-boot.js"></script>
   </head>
   <body>
     <div id="root"></div>
