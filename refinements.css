@@ -1531,3 +1531,83 @@ html { font-variant-emoji: text; }
 html.is-navigating::before { content: ""; position: fixed; top: 0; left: 0; z-index: 2147483600; width: 100%; height: 2px; background: #d6423b; transform: scaleX(0); transform-origin: left center; animation: nav-progress 1.4s cubic-bezier(.2, .7, .2, 1) .22s forwards; pointer-events: none; }
 html.is-navigating, html.is-navigating a { cursor: progress; }
 @keyframes nav-progress { to { transform: scaleX(.86); } }
+
+/* Footer on phones: one tidy column. Brand and line, the email, the three links as a row of
+   equal chips, then the copyright under a rule. Everything shares one left edge. */
+@media (max-width: 760px) {
+  #root .portfolio-app .section-wrap.footer-inner {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0;
+    padding: 26px 22px 20px;
+    text-align: left;
+  }
+  #root .portfolio-app .footer-main { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; order: 1; }
+  #root .portfolio-app .footer-main > p { margin: 0; font-size: 14px; line-height: 1.5; white-space: normal; }
+  #root .portfolio-app .footer-contact {
+    order: 2;
+    display: flex;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 8px;
+    width: 100%;
+    margin: 22px 0 0;
+    font-size: 14px;
+  }
+  #root .portfolio-app .footer-contact > a {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    min-height: 42px;
+    margin: 0;
+    padding: 0 13px;
+    border: 1px solid color-mix(in srgb, currentColor 24%, transparent);
+    border-radius: 999px;
+    background: transparent;
+    box-shadow: none;
+    font: inherit;
+    font-weight: 600;
+    line-height: 1;
+    white-space: nowrap;
+    transform: none;
+  }
+  #root .portfolio-app .footer-contact > a svg { width: 15px; height: 15px; flex: none; margin: 0; }
+  /* The email is the main way to reach the studio: its own line, no chip. */
+  #root .portfolio-app .footer-contact > a[href^="mailto:"] {
+    flex: 0 0 100%;
+    justify-content: flex-start;
+    min-height: 0;
+    margin-bottom: 6px;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    font-size: 16px;
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
+  #root .portfolio-app .footer-bottom {
+    order: 3;
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    justify-content: flex-start;
+    width: 100%;
+    margin: 22px 0 0;
+    padding: 16px 0 0;
+    border-top: 1px solid color-mix(in srgb, currentColor 18%, transparent);
+    font-size: 12px;
+  }
+  /* No empty band under the card. The two floating buttons sit side by side in the bottom
+     corner instead of stacked, so at the end of the page they rest over the empty right-hand
+     side of the copyright line and never cover a link. */
+  #root .portfolio-app .site-footer { padding-bottom: calc(18px + env(safe-area-inset-bottom, 0px)); }
+  #root .portfolio-app .scroll-top-button {
+    right: 80px;
+    bottom: calc(21px + env(safe-area-inset-bottom, 0px));
+  }
+  #root .portfolio-app .footer-bottom { min-height: 46px; padding-right: 118px; }
+}
