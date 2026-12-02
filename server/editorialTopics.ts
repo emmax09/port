@@ -3,7 +3,7 @@
 // Every article idea is scored out of 100 before anything is written:
 //   search interest 25, practical value to the reader 25, how this kind of article performs on
 //   the site 15, originality 15, timeliness 10, reliability of its sources 10.
-// An idea needs the pass mark (75 by default) AND must clear every mandatory rule (real sources,
+// An idea needs the pass mark (70 by default) AND must clear every mandatory rule (real sources,
 // not speculation, not a repeat, safe subject, coverage not lopsided). A high score never
 // overrides a mandatory rule.
 //

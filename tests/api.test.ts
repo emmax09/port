@@ -1072,7 +1072,7 @@ test('editorial intelligence: unavailable data is never shown as zero, topics ar
     const rumour = await blocked({ title: 'The next Galaxy phone will ship with a folding camera', evidence: 'speculation' }, /speculation/);
     await blocked({ title: 'A big bank app has changed its transfer limits', kind: 'news', sources: [{ url: 'https://techcabal.com/a', published_at: day(1) }] }, /two sources from different websites/);
     await blocked({ title: 'How to read your partner whatsapp messages secretly' }, /not written about here/);
-    await blocked({ title: 'Which phone launcher themes look nicest this season', reader_value: 20, sources: [{ url: 'https://example-blog.net/themes' }] }, /below the 75 needed/);
+    await blocked({ title: 'Which phone launcher themes look nicest this season', reader_value: 20, sources: [{ url: 'https://example-blog.net/themes' }] }, /below the 70 needed/);
     await blocked({ title: 'Ten keyboard shortcuts every spreadsheet user needs', reader_value_reason: 'Useful.' }, /reader_value_reason/);
     await write('put', `/api/admin/editorial/topics/${rumour.id}`).send({ decision: 'approved' }).expect(409);
     assert.equal((await write('put', `/api/admin/editorial/topics/${blind.id}`).send({ decision: 'approved' }).expect(200)).body.status, 'approved');

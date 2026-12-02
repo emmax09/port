@@ -41,7 +41,7 @@ export function getEditorialSettings() {
     trendsEnabled: saved.trendsEnabled !== false,
     autoSync: saved.autoSync !== false,
     // An idea must score at least this much before it may be written.
-    threshold: number(saved.threshold, 75, 50, 95),
+    threshold: number(saved.threshold, 70, 50, 95),
     requireTopic: saved.requireTopic !== false,
     // No more than this share of recent articles may be about programming, or about AI.
     maxShareProgramming: number(saved.maxShareProgramming, 30, 10, 100),
