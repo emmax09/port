@@ -2537,3 +2537,8 @@ html body .admin-app .editorial-section ul.ed-parts li.is-unmeasured > * { color
   html body .admin-app .editorial-section ul.ed-parts li span::before { content: attr(data-label) ": "; color: var(--a-muted); }
 }
 html body .admin-app .editorial-section .an-table-wrap { max-height: none; }
+html body .admin-app .social-section .so-how { display: flex; align-items: flex-start; gap: 8px; }
+html body .admin-app .social-section .so-how svg { flex: none; margin-top: 2px; }
+html body .admin-app .editorial-section > .admin-notice { display: flex; align-items: center; gap: 8px; margin: 0 0 14px; padding: 12px 16px; border: 1px solid var(--a-line); border-radius: 12px; font: 500 14px/1.45 var(--a-font); }
+html body .admin-app .editorial-section > .admin-notice.success { border-color: transparent; background: var(--a-green-soft); color: var(--a-green); }
+html body .admin-app .editorial-section > .admin-notice.error { border-color: transparent; background: var(--a-red-soft); color: var(--a-red); }

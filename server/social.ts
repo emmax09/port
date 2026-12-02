@@ -16,7 +16,6 @@ const NAME: Record<Platform, string> = { facebook: 'Facebook', instagram: 'Insta
 // The longest caption each platform accepts (X counts any link as 23 characters).
 const LIMIT: Record<Platform, number> = { facebook: 2000, instagram: 2200, linkedin: 3000, x: 280, threads: 500 };
 const TAGS: Record<Platform, number> = { facebook: 2, instagram: 8, linkedin: 3, x: 2, threads: 2 };
-const NEEDS: Record<Platform, string[]> = { facebook: ['FACEBOOK_PAGE_ID', 'FACEBOOK_PAGE_TOKEN'], instagram: ['INSTAGRAM_ACCOUNT_ID', 'INSTAGRAM_TOKEN'], linkedin: ['LINKEDIN_ORGANIZATION_ID', 'LINKEDIN_TOKEN'], x: ['X_API_KEY', 'X_API_SECRET', 'X_ACCESS_TOKEN', 'X_ACCESS_SECRET'], threads: ['THREADS_USER_ID', 'THREADS_TOKEN'] };
 const STATUSES = ['pending', 'approved', 'published', 'failed'];
 const fail = (message: string, status = 400) => Object.assign(new Error(message), { status });
 const clean = (value: unknown, max: number) => String(value ?? '').replace(/[ \t]+/g, ' ').replace(/\n{3,}/g, '\n\n').trim().slice(0, max);
@@ -145,13 +144,9 @@ export function updateSocialPost(id: string, input: any) {
 }
 
 /**
- * Where each platform stands. "configured" means its settings are present on the server; it does
- * not mean posting has been tested. Automatic posting stays off: no connector is active in this
- * version, so the queue is always worked by hand whatever is configured.
+ * The platforms a post is prepared for. No platform accounts, IDs or secrets are used anywhere:
+ * the site never posts by itself, and every post is made by hand from the queue.
  */
 export function socialPlatforms() {
-  return PLATFORMS.map((platform) => {
-    const missing = NEEDS[platform].filter((key) => !String(process.env[key] || '').trim());
-    return { platform, name: NAME[platform], configured: missing.length === 0, needs: NEEDS[platform], missing, automatic: false, note: missing.length ? `Not connected. To prepare it, set ${missing.join(', ')} on the server.` : 'Settings are present, but automatic posting is not switched on in this version. Post by hand from the queue.' };
-  });
+  return PLATFORMS.map((platform) => ({ platform, name: NAME[platform], automatic: false }));
 }

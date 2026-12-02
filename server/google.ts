@@ -70,6 +70,11 @@ export async function googleReport(url: string, payload: unknown) {
   const body: any = await response.json().catch(() => ({}));
   if (response.ok) return body;
   const reason = String(body?.error?.message || '').slice(0, 220);
+  // A 403 has two quite different causes; say which, so the owner fixes the right thing.
+  if (response.status === 403 && /has not been used in project|is disabled|SERVICE_DISABLED/i.test(JSON.stringify(body?.error || ''))) {
+    const api = /analyticsdata/i.test(url) ? 'Google Analytics Data API' : 'Google Search Console API';
+    throw Object.assign(new Error(`The ${api} is switched off in the Google Cloud project this key belongs to. Open console.cloud.google.com, choose that project, search for “${api}” and press Enable. Then wait a minute and fetch again.`), { code: 'api-disabled' });
+  }
   if (response.status === 403) throw Object.assign(new Error(`Google refused access. Add the service account's email address as a user with read access to this property.${reason ? ` (${reason})` : ''}`), { code: 'forbidden' });
   if (response.status === 404) throw Object.assign(new Error(`Google could not find that property. Check the address or ID is exactly as Google shows it.${reason ? ` (${reason})` : ''}`), { code: 'not-found' });
   throw Object.assign(new Error(`Google answered with an error (${response.status})${reason ? `: ${reason}` : '.'}`), { code: 'error' });

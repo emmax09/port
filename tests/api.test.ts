@@ -26,6 +26,13 @@ process.env.ADMIN_PATH = '';
 process.env.GOOGLE_CLIENT_ID = '';
 process.env.GOOGLE_CLIENT_SECRET = '';
 process.env.RESEND_FROM = '';
+// Never read the real Google key or contact Google from tests, even when .env has one.
+process.env.GOOGLE_SERVICE_ACCOUNT_JSON = '';
+process.env.GOOGLE_SERVICE_ACCOUNT_FILE = '';
+process.env.GSC_SITE_URL = '';
+process.env.GA4_PROPERTY_ID = '';
+process.env.EDITORIAL_SCHEDULE = 'off';
+for (const name of ['GOOGLE_TOKEN_URL', 'GSC_API_BASE', 'GA4_API_BASE', 'TRENDS_FEED_URL']) process.env[name] = 'http://127.0.0.1:9/unreachable';
 process.env.SMTP_HOST = '';
 const chatContact = { name: 'Test Visitor', email: 'visitor@example.test' };
 
@@ -923,7 +930,7 @@ test('auto-blog: the MCP connection needs a key, checks every article, saves dra
   const queue = await admin.get('/api/admin/social').expect(200);
   const mineQueued = queue.body.items.filter((item) => item.postId === first.data.id);
   assert.equal(mineQueued.length, 5); assert.ok(mineQueued.every((item) => item.image === attached.body.social_image && item.writtenBy === 'writer' && item.status === 'pending'));
-  assert.ok(queue.body.platforms.every((item) => item.automatic === false && item.configured === false), 'no platform is connected, and nothing posts by itself');
+  assert.ok(queue.body.platforms.length === 5 && queue.body.platforms.every((item) => item.automatic === false), 'nothing posts by itself');
 
   // A published article is only changed for an improvement the owner approved; it keeps its address and its banner.
   const refused = await call('update_article', { id: first.data.id, tags: ['how-to', 'web', 'speed'] });
@@ -1145,13 +1152,12 @@ test('editorial intelligence: unavailable data is never shown as zero, topics ar
     assert.equal((await write('put', `/api/admin/social/${forThreads.id}`).send({ status: 'failed', error: 'The account was locked.' }).expect(200)).body.error, 'The account was locked.');
     const counts = (await admin.get('/api/admin/social?status=published').expect(200)).body;
     assert.equal(counts.counts.published, 1); assert.equal(counts.counts.failed, 1); assert.ok(counts.items.every((item) => item.status === 'published'));
-    // Platform settings on the server mark a platform as prepared, but still nothing posts by itself.
-    Object.assign(process.env, { THREADS_USER_ID: '1', THREADS_TOKEN: 'placeholder' });
-    const prepared = (await admin.get('/api/admin/social').expect(200)).body.platforms.find((item) => item.platform === 'threads');
-    assert.equal(prepared.configured, true); assert.equal(prepared.automatic, false);
-    assert.ok(!JSON.stringify(prepared).includes('placeholder'));
+    // No platform credentials exist anywhere: the queue asks for none and reports none.
+    assert.ok(!/TOKEN|SECRET|_ID\b/.test(JSON.stringify(queue.platforms)));
   } finally {
-    for (const name of [...envNames, 'THREADS_USER_ID', 'THREADS_TOKEN']) delete process.env[name];
+    // Back to the safe values set at the top of this file.
+    process.env.GOOGLE_SERVICE_ACCOUNT_JSON = '';
+    for (const name of envNames.filter((item) => item !== 'GOOGLE_SERVICE_ACCOUNT_JSON')) process.env[name] = 'http://127.0.0.1:9/unreachable';
     await new Promise((done) => google.close(done));
   }
 });

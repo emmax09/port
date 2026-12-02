@@ -75,10 +75,7 @@ export function SocialCenter({ csrfToken }: { csrfToken: string }) {
     {error && <p className="admin-notice error" role="alert">{error}</p>}
     {notice && <p className="admin-notice success" role="status">{notice}</p>}
     {!data ? <div className="sec-card"><AdminLoadingState label="Loading the queue" variant="rows" count={5} /></div> : <div className="seo-stack">
-      <section className="sec-card">
-        <div className="seo-card-head"><h3>Platforms</h3><p>Automatic posting is switched off. A platform marked “Prepared” has its settings on the server, ready for when automatic posting is added and approved; until then every post is made by hand from this queue.</p></div>
-        <ul className="so-platforms">{data.platforms.map((item) => <li key={item.platform}><strong>{item.name}</strong><span className={`ab-badge ${item.configured ? 'is-wait' : 'is-plain'}`}>{item.configured ? 'Prepared, posting by hand' : 'Not connected'}</span><small>{item.note}</small></li>)}</ul>
-      </section>
+      <p className="seo-muted so-how"><Icon name="info" size={15} />No accounts, IDs or keys are needed. Approve a post, press “Copy post” or open the platform, post it yourself, then record it here.</p>
       <section className="sec-card ab-activity">
         <div className="ab-toolbar">
           <div className="ab-filters" role="group" aria-label="Status">{STATUSES.map(([key, label]) => <button key={key} type="button" className={status === key ? 'active' : ''} aria-pressed={status === key} onClick={() => { setStatus(key); setPage(1); setNotice(''); }}>{label}<em>{data.counts[key] || 0}</em></button>)}</div>
