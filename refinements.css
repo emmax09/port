@@ -444,9 +444,6 @@ html:has(.portfolio-app[data-theme="dark"]) body { background: #120f12; }
   }
   #root .portfolio-app .contact-top .contact-note { white-space: normal; }
 
-  /* One floating button is enough on a phone; the chat launcher stays. */
-  #root .portfolio-app .scroll-top-button { display: none; }
-
   #root .portfolio-app main .resume-heading { display: block; }
   #root .portfolio-app main .resume-heading > * { margin-inline: 0; text-align: left; }
 }

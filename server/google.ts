@@ -25,9 +25,19 @@ function account(): { account: Account | null; problem: string } {
     try {
       let text = inline;
       if (file) { if (!existsSync(file)) throw new Error(`The key file ${file} was not found on the server.`); text = readFileSync(file, 'utf8'); }
+      // Docker's env files keep quotation marks as part of the value, so a value pasted as "…" or '…' arrives with them.
+      text = text.trim().replace(/^(['"])([\s\S]*)\1$/, '$2').trim();
       // The JSON may be pasted as it is, or base64-encoded so it fits on one line of an env file.
-      if (!text.trim().startsWith('{')) text = Buffer.from(text, 'base64').toString('utf8');
-      const parsed = JSON.parse(text);
+      const raw = text.startsWith('{');
+      if (!raw) text = Buffer.from(text.replace(/\s+/g, ''), 'base64').toString('utf8');
+      let parsed: any;
+      try { parsed = JSON.parse(text); }
+      catch {
+        // Say what is actually wrong: these are the two ways a pasted key gets damaged.
+        if (raw) throw new Error('That is not usable: the key was pasted as plain JSON and only part of it arrived (an env file reads one line, and the key file has many). Use the one-line form instead: base64 -i key.json | tr -d "\\n"');
+        if (!text.trim().startsWith('{')) throw new Error('That is not usable: the value is not the key file in base64. Copy it again with: base64 -i key.json | tr -d "\\n"  and paste it with no quotation marks or spaces.');
+        throw new Error('That is not usable: the key was cut short when it was pasted (it should be one unbroken line of about 3,000 characters). Copy it again and paste it on a single line.');
+      }
       if (parsed.type !== 'service_account' || !parsed.client_email || !parsed.private_key) throw new Error('That is not a service account key (it needs "type": "service_account", a client_email and a private_key).');
       result = { account: { email: String(parsed.client_email), key: String(parsed.private_key) }, problem: '' };
     } catch (error: any) {
