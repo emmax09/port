@@ -86,23 +86,26 @@ const UNSAFE: [RegExp, string][] = [
   [/\b(leaked (video|tape|nudes?)|sex tape)\b/i, 'private or explicit material'],
 ];
 
+// Keep short, meaningful technology terms in search matching without changing duplicate detection.
+const searchTokens = (text: string) => new Set([...tokens(text), ...(String(text || '').toLowerCase().match(/\b(?:[2-6]g|ai|pc|tv|vr|ar)\b/g) || [])]);
+
 function searchInterest(topic: any, status: ReturnType<typeof dataStatus>) {
-  const words = tokens(`${topic.title} ${topic.angle}`); const notes: string[] = []; const scores: number[] = [];
+  const words = searchTokens(`${topic.title} ${topic.angle}`); const notes: string[] = []; const scores: number[] = [];
   if (status.trends.available && status.trends.hasRows) {
     const regions = topic.region === 'nigeria' ? ['NG'] : topic.region === 'africa' ? AFRICAN_REGIONS : null;
     const rows = (all('SELECT title, traffic, region FROM trend_items WHERE day >= ?', [daysAgo(7)]) as any[]).filter((row) => !regions || regions.includes(row.region));
     let best: any = null;
-    for (const row of rows) { const match = contains(tokens(row.title), words); if (match >= 0.6 && (!best || row.traffic > best.traffic)) best = row; }
+    for (const row of rows) { const match = contains(searchTokens(row.title), words); if (match >= 0.6 && (!best || row.traffic > best.traffic)) best = row; }
     if (best) { const t = best.traffic; scores.push(t >= 100000 ? 100 : t >= 20000 ? 90 : t >= 5000 ? 78 : t >= 1000 ? 66 : t >= 200 ? 55 : 45); notes.push(`Trending in ${best.region}: “${best.title}” (about ${best.traffic.toLocaleString()}+ searches).`); }
-    else { scores.push(35); notes.push('Not among the trending searches of the last 7 days in the countries followed.'); }
+    else { notes.push('No matching trend was observed in the last 7 days; the limited trending feed cannot measure demand for this topic.'); }
   }
   if (status.searchConsole.available && status.searchConsole.hasRows) {
     const rows = all('SELECT query, SUM(impressions) AS impressions FROM search_queries_daily WHERE day >= ? GROUP BY query ORDER BY impressions DESC LIMIT 1500', [daysAgo(28)]) as any[];
-    let impressions = 0; for (const row of rows) if (contains(tokens(row.query), words) >= 0.75) impressions += Number(row.impressions) || 0;
-    scores.push(impressions >= 2000 ? 95 : impressions >= 500 ? 82 : impressions >= 100 ? 68 : impressions >= 20 ? 55 : 35);
-    notes.push(impressions ? `People already reach this site searching for related phrases (${impressions.toLocaleString()} impressions in 28 days).` : 'No related searches have led to this site in the last 28 days.');
+    let impressions = 0; for (const row of rows) if (contains(searchTokens(row.query), words) >= 0.75) impressions += Number(row.impressions) || 0;
+    if (impressions > 0) scores.push(impressions >= 2000 ? 95 : impressions >= 500 ? 82 : impressions >= 100 ? 68 : impressions >= 20 ? 55 : 35);
+    notes.push(impressions ? `People already reach this site searching for related phrases (${impressions.toLocaleString()} impressions in 28 days).` : 'No matching impressions were observed for this site in the last 28 days; site-specific reports do not establish overall search demand.');
   }
-  if (!scores.length) return { score: null, note: 'No search data is available: neither trends nor Search Console has been fetched.' };
+  if (!scores.length) return { score: null, note: notes.length ? notes.join(' ') : 'No usable search data is available from Trends or Search Console.' };
   return { score: Math.max(...scores), note: notes.join(' ') };
 }
 

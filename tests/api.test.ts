@@ -1113,6 +1113,28 @@ test('editorial intelligence: unavailable data is never shown as zero, topics ar
     const informed = (await write('post', '/api/admin/editorial/topics').send(idea({ title: 'What the new WhatsApp privacy feature changes for your chats', kind: 'explainer' })).expect(201)).body;
     const measured = informed.detail.parts.find((part) => part.key === 'search');
     assert.equal(measured.measured, true); assert.equal(measured.score, 90); assert.match(measured.note, /Trending in NG/);
+    // A narrow trend feed and site-specific query report cannot prove low demand for an unrelated topic.
+    const { scoreTopic } = await import('../server/editorialTopics.ts');
+    const searchScore = (extra) => scoreTopic(idea(extra)).detail.parts.find((part) => part.key === 'search');
+    const unmatched = searchScore({ title: 'Protect documents before replacing a failing laptop battery', angle: 'Make a local encrypted copy before taking the computer for repairs.' });
+    assert.equal(unmatched.score, null); assert.equal(unmatched.measured, false); assert.equal(unmatched.usedWeight, 0);
+    assert.match(unmatched.note, /cannot measure demand/);
+    // Real positive impressions remain measurable, even when there is no matching trend.
+    const observed = searchScore({ title: 'WhatsApp backup restore on Android', angle: 'Move chats safely to a replacement phone.' });
+    assert.equal(observed.score, 68); assert.equal(observed.measured, true);
+    // A real short search phrase must survive tokenization, and its geography still matters.
+    const shortTrendId = randomUUID();
+    run('INSERT INTO trend_items (id, day, region, title, traffic, news_json, is_tech, seen_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)', [shortTrendId, day(0), 'US', '5g', 500, '[]', 1, now.toISOString()]);
+    try {
+      const shortTrend = { title: 'What 5G means on your phone', angle: 'Understand the status icon and network availability.' };
+      const globalMatch = searchScore({ ...shortTrend, region: 'global' });
+      assert.equal(globalMatch.score, 55); assert.equal(globalMatch.measured, true);
+      assert.match(globalMatch.note, /Trending in US/);
+      assert.equal(searchScore({ ...shortTrend, region: 'nigeria' }).score, null);
+    } finally {
+      run('DELETE FROM trend_items WHERE id = ?', [shortTrendId]);
+    }
+
     assert.ok((await write('post', '/api/admin/editorial/tasks/refresh').send({}).expect(200)).body.added >= 1);
     const tasks = (await admin.get('/api/admin/editorial').expect(200)).body.tasks;
     assert.ok(tasks.some((task) => task.type === 'internal-links' && task.slug === slug && task.status === 'proposed'), JSON.stringify(tasks));
