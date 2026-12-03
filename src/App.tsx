@@ -773,9 +773,8 @@ function ContactBlock({ content }) {
 }
 
 function Footer({ content }) {
-  const email = content.profile?.email;
   const socials = content.profile?.socials || [];
-  return <footer className="site-footer"><div className="section-wrap footer-inner"><div className="footer-main"><Brand name={content.profile?.brandName || 'codecSTUDIO'} footer /><p>Thoughtful design. Clear communication. Solid builds.</p></div><div className="footer-bottom"><span>© {new Date().getFullYear()} {content.profile?.brandName || 'codecSTUDIO'}</span></div><div className="footer-contact">{email && <a href={`mailto:${email}`}>{email}</a>}{socials.map((item) => <a href={item.url} key={`${item.label}-${item.url}`} target="_blank" rel="noreferrer">{item.label} <ArrowGlyph /></a>)}<BookingButton className="footer-booking">Book a call</BookingButton><a href="/privacy">Privacy</a>{content.features?.termsEnabled && <a href="/terms">Terms</a>}</div></div></footer>;
+  return <footer className="site-footer"><div className="section-wrap footer-inner"><div className="footer-main"><Brand name={content.profile?.brandName || 'codecSTUDIO'} footer /><p>Thoughtful design. Clear communication. Solid builds.</p></div><div className="footer-contact">{socials.map((item) => <a href={item.url} key={`${item.label}-${item.url}`} target="_blank" rel="noreferrer">{item.label} <ArrowGlyph /></a>)}<BookingButton className="footer-booking">Book a call</BookingButton><a href="/privacy">Privacy</a>{content.features?.termsEnabled && <a href="/terms">Terms</a>}</div></div></footer>;
 }
 
 const INQUIRY_BUDGETS = ['Under $500', '$500 – $1,500', '$1,500 – $3,000', '$3,000 – $5,000', '$5,000 – $10,000', '$10,000+', 'Not sure yet'];

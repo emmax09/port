@@ -1576,38 +1576,56 @@ html.is-navigating, html.is-navigating a { cursor: progress; }
     transform: none;
   }
   #root .portfolio-app .footer-contact > a svg { width: 15px; height: 15px; flex: none; margin: 0; }
-  /* The email is the main way to reach the studio: its own line, no chip. */
-  #root .portfolio-app .footer-contact > a[href^="mailto:"] {
-    flex: 0 0 100%;
-    justify-content: flex-start;
-    min-height: 0;
-    margin-bottom: 6px;
-    padding: 0;
-    border: 0;
-    border-radius: 0;
-    font-size: 16px;
-    overflow-wrap: anywhere;
-    white-space: normal;
-  }
-  #root .portfolio-app .footer-bottom {
-    order: 3;
-    display: flex;
-    flex-direction: row;
-    align-items: center;
-    justify-content: flex-start;
-    width: 100%;
-    margin: 22px 0 0;
-    padding: 16px 0 0;
-    border-top: 1px solid color-mix(in srgb, currentColor 18%, transparent);
-    font-size: 12px;
-  }
-  /* No empty band under the card. The two floating buttons sit side by side in the bottom
-     corner instead of stacked, so at the end of the page they rest over the empty right-hand
-     side of the copyright line and never cover a link. */
-  #root .portfolio-app .site-footer { padding-bottom: calc(18px + env(safe-area-inset-bottom, 0px)); }
+  /* The two floating buttons sit side by side in the bottom corner, in a slim strip just under
+     the card, so they never cover a link. */
+  #root .portfolio-app .site-footer { padding-bottom: calc(80px + env(safe-area-inset-bottom, 0px)); }
   #root .portfolio-app .scroll-top-button {
     right: 80px;
     bottom: calc(21px + env(safe-area-inset-bottom, 0px));
   }
-  #root .portfolio-app .footer-bottom { min-height: 46px; padding-right: 118px; }
+}
+
+/* Footer on desktop and tablets: one row. Brand and line on the left, the links on the right
+   (Book a call as an outlined button). */
+@media (min-width: 761px) {
+  #root .portfolio-app .section-wrap.footer-inner {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 14px 32px;
+    padding: 24px 32px;
+  }
+  #root .portfolio-app .footer-main { grid-column: 1; grid-row: 1; }
+  #root .portfolio-app .footer-main > p { font-size: 14px; }
+  #root .portfolio-app .footer-contact {
+    grid-column: 2;
+    grid-row: 1;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px 24px;
+    font-size: 14px;
+  }
+  #root .portfolio-app .footer-contact > a { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+  #root .portfolio-app .footer-contact .footer-booking {
+    min-height: 38px;
+    padding: 0 16px;
+    border: 1px solid var(--accent);
+    border-radius: 10px;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    font-weight: 600;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: background .2s ease, color .2s ease;
+  }
+  #root .portfolio-app .footer-contact .footer-booking:hover { background: var(--accent); color: #fff; }
+  /* Back-to-top sits beside the chat button, under the card, instead of over the card's corner. */
+  #root .portfolio-app .scroll-top-button { right: 194px; bottom: 30px; }
+}
+/* Narrower screens: the links drop under the brand instead of squeezing beside it. */
+@media (min-width: 761px) and (max-width: 1040px) {
+  #root .portfolio-app .section-wrap.footer-inner { grid-template-columns: minmax(0, 1fr); }
+  #root .portfolio-app .footer-contact { grid-column: 1; grid-row: 2; justify-content: flex-start; }
 }
