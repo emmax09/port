@@ -43,8 +43,10 @@ export function createApp({ production = process.env.NODE_ENV === 'production', 
     const adminRule = getAdminPath() === 'admin' ? 'Disallow: /admin\n' : '';
     res.type('text/plain').send(`User-agent: *\nAllow: /\n${adminRule}Disallow: /api/\nSitemap: ${baseUrl}/sitemap.xml\n`);
   });
-  app.get('/sitemap.xml', (req, res) => { recordCrawler(req.get('user-agent') || '', req.path); res.setHeader('Cache-Control', 'no-cache'); return res.type('application/xml').send(buildSitemap(getSiteBaseUrl(req))); });
-  app.get('/rss.xml', (req, res) => { recordCrawler(req.get('user-agent') || '', req.path); return res.type('application/rss+xml').send(buildRss(getSiteBaseUrl(req))); });
+  // The sitemap and feed are for crawlers to read, not to be listed as search results themselves.
+  // "noindex" keeps them out of results; search engines still read every address inside them.
+  app.get('/sitemap.xml', (req, res) => { recordCrawler(req.get('user-agent') || '', req.path); res.setHeader('Cache-Control', 'no-cache'); res.setHeader('X-Robots-Tag', 'noindex'); return res.type('application/xml').send(buildSitemap(getSiteBaseUrl(req))); });
+  app.get('/rss.xml', (req, res) => { recordCrawler(req.get('user-agent') || '', req.path); res.setHeader('X-Robots-Tag', 'noindex'); return res.type('application/rss+xml').send(buildRss(getSiteBaseUrl(req))); });
   app.get('/llms.txt', (req, res) => { recordCrawler(req.get('user-agent') || '', req.path); return res.type('text/plain').send(buildLlmsTxt(getSiteBaseUrl(req))); });
   // The key file that lets search engines trust change notices from this site (IndexNow).
   app.get(/^\/([a-f0-9]{32})\.txt$/, (req, res, next) => (req.params[0] === getIndexNowKey() ? res.type('text/plain').send(getIndexNowKey()) : next()));
